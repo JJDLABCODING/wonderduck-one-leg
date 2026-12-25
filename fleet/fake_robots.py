@@ -4,7 +4,7 @@
 
 사용: python fake_robots.py [--count 7]   로봇은 127.0.0.1:9101부터, 구경 화면은 http://localhost:8771
 """
-import argparse, asyncio, json, math, random, time
+import argparse, asyncio, json, logging, math, random, time
 from http import HTTPStatus
 from pathlib import Path
 from websockets.asyncio.server import serve
@@ -12,6 +12,8 @@ from websockets.datastructures import Headers
 from websockets.http11 import Response
 
 INPUT_TTL, IDLE_RELEASE = .150, .250
+# 가짜 로봇은 소리 받기(POST /voice-message)를 흉내 내지 않는다. 그 요청을 거절할 때 나는 오류 출력을 숨긴다.
+logging.getLogger("websockets").setLevel(logging.CRITICAL)
 AXES = ("left_x", "left_y", "right_x", "right_y")
 FIELDS = {"type", "seq", *AXES, "head_stick", "left_trigger", "right_trigger", "mouth_auto", "mouth_cancel",
           "mouth_held", "wing_flap", "wing_flap_duration_ms", "buttons", "active"}
@@ -119,7 +121,8 @@ class Robot:
             if p.mode == "drive" and ok: self.v = [.3 * i["left_y"], -.3 * i["left_x"], -i["right_x"]]
             if p.mode == "head" and ok: self.neck, self.head = 2.5 * i["right_y"], -2.5 * i["left_y"]
             self.mouth = max(i["left_trigger"], i["right_trigger"])
-            if self.mouth >= .05 and not self.pressed:
+            if i.get("mouth_cancel"): self.pressed = self.mouth >= .03   # 실제처럼: 소리 없이 부리만
+            elif self.mouth >= .05 and not self.pressed:
                 self.pressed = True; self.quacks.append(round(now, 3)); del self.quacks[:-60]; self.note("quack")
             if self.mouth < .03: self.pressed = False
         c, s = math.cos(self.yaw), math.sin(self.yaw); vx, vy, w = self.v

@@ -38,11 +38,11 @@ async def main():
         await hold([2], [0, 1, 0], .8); v = R(2)["v"]; await let_go(); check("왼쪽 걸음은 왼쪽(+y)", v[1] > .1 and v[0] == 0, v)
         await hold([2], [0, 0, 1], .8); v = R(2)["v"]; await let_go(); check("왼쪽 돌기는 왼쪽(+), 최고 1.0", .95 < v[2] < 1.05, v)
         await hold([2], [0, 0, -1], .8, speed=.25); v = R(2)["v"]; await let_go(); check("느린 속도에서도 제자리 돌기는 0.6", -.65 < v[2] < -.55 and v[0] == 0, v)
-        # 방향: 기준을 맞추기 전에는 없음, 맞추면 북 0도, 오른쪽으로 돌면 동쪽으로
+        # 방향: 기준을 맞추기 전에는 없음, 맞추면 0도, 오른쪽으로 돌면 커짐
         await asyncio.sleep(.5); before = C(2)["heading"]; await say(t="north", ids=[2]); await asyncio.sleep(.5); h0 = C(2)["heading"]
-        check("방향: 기준 전에는 없음, 맞추면 북(0도)", before is None and h0 is not None and min(h0, 360 - h0) < 3 and C(3)["heading"] is None, (before, h0))
+        check("방향: 기준 전에는 없음, 맞추면 0도", before is None and h0 is not None and min(h0, 360 - h0) < 3 and C(3)["heading"] is None, (before, h0))
         await hold([2], [0, 0, -1], .8); await let_go(); await asyncio.sleep(.5); h1 = C(2)["heading"]
-        check("방향: 오른쪽으로 돌면 동쪽(+)", h1 is not None and 25 < h1 < 70, h1)
+        check("방향: 오른쪽으로 돌면 커짐(+)", h1 is not None and 25 < h1 < 70, h1)
         # 화면 신호가 끊기면 멈춤
         await hold(ALL, [1, 0, 0], .8); go = all(moving(n) for n in ALL); t = time.time()
         while any(moving(n) for n in ALL) and time.time() - t < 3: await asyncio.sleep(.01)
@@ -58,6 +58,22 @@ async def main():
         check("동시에 시작한 차이", max(k[0] for k in q) - min(k[0] for k in q) < .15, f"{(max(k[0] for k in q)-min(k[0] for k in q))*1000:.0f}ms")
         await say(t="do", name="quack", ids=ALL, wave=True); await asyncio.sleep(3.4); w = [R(n)["quacks"][-1] for n in ALL]; gaps = [b - a for a, b in zip(w, w[1:])]
         check("파도타기 간격 0.35초", all(abs(g - .35) < .1 for g in gaps), [round(g, 2) for g in gaps])
+        # 인사: 고개만 숙이고 부리(꽥)는 안 씀. 가짜 로봇에는 SSH가 없으니 소리는 실패로 표시되어야 함
+        q0 = len(R(2)["quacks"]); low = beak = other = 0; await say(t="leader", id=2); await say(t="do", name="hello", ids=[2]); await say(t="hello", ids=ALL); t = time.time()
+        while time.time() - t < 14 and (time.time() - t < 1 or C(2)["working"]):
+            low = min(low, R(2)["head"]); beak = max(beak, R(2)["mouth"]); other = min([other] + [R(n)["head"] for n in ALL if n != 2]); await asyncio.sleep(.03)
+        kicked = any(l[1] == "kick_right" and l[0] > R(2)["log"][-1][0] - 15 for l in R(2)["log"])
+        check("인사: 끄덕이며 부리 뻐끔(꽥 없음), 이어서 오른발 차기", low < -.37 and beak > .7 and kicked and abs(R(2)["head"]) < .01
+              and len(R(2)["quacks"]) == q0 and not C(2)["working"], (round(low, 2), round(beak, 2), kicked))
+        check("인사: 기준 오리(2번)만 함, 선택은 무시", other == 0 and not any(C(n)["working"] for n in ALL), other)
+        check("인사: 소리 실패를 알려줌", C(2)["message"].startswith("인사함 (소리 안 됨"), C(2)["message"])
+        # 양해: 기준 오리만, 화면에 글, 부리 뻐끔(꽥 없음), 앉아서 끝
+        q0 = len(R(2)["quacks"]); beak = 0; shown = ""; await say(t="excuse"); t = time.time()
+        while time.time() - t < 14 and (time.time() - t < 1 or C(2)["working"]):
+            beak = max(beak, R(2)["mouth"]); shown = shown or C(2)["banner"]; await asyncio.sleep(.03)
+        check("양해: 글 띄우고 부리 뻐끔, 꽥 없음, 앉아서 끝", "쉬겠" in shown and R(2)["sitting"] and len(R(2)["quacks"]) == q0
+              and not any(R(n)["sitting"] for n in ALL if n != 2), (shown, R(2)["sitting"]))
+        await say(t="do", name="stand", ids=[2]); await asyncio.sleep(2.2)
         # 끄덕임 중 정지 뒤 걷기가 고개로 가지 않음
         await say(t="do", name="nod", ids=[4]); await asyncio.sleep(.8); await say(t="stop"); await asyncio.sleep(.8); n0 = len(R(4)["quacks"]); await asyncio.sleep(.8)
         check("끄덕임 중 정지: 소리와 고개 멈춤", len(R(4)["quacks"]) == n0 and abs(R(4)["head"]) < .01 and not C(4)["working"])
@@ -78,6 +94,42 @@ async def main():
         await hold(ALL, [1, 0, 0], .8); m = [moving(n) for n in ALL]; await let_go(); check("고장난 로봇만 빠지고 나머지는 걷기", m == [True] * 4 + [False] * 3, m)
         check("화면 표시", not C(5)["connected"] and C(6)["fallen"] and C(7)["owner"] == "gamepad", C(5)["error"])
         await set_(number=5, online=True); await asyncio.sleep(2.5); check("5번 자동 재연결", C(5)["connected"]); await set_(number=6, fallen=False); await set_(number=7, gamepad=False)
+        # 산책: 체크한 3번만, 조종이 없을 때만. 조종하면 하던 산책 동작을 마치고 명령대로
+        await say(t="stroll", id=3, on=True); t = time.time(); seen = set()
+        while time.time() - t < 8 and not C(3)["strolling"]: await asyncio.sleep(.05)
+        check("산책 시작 (체크한 3번)", C(3)["strolling"] and C(3)["stroll"], f"{time.time()-t:.1f}초")
+        h = asyncio.create_task(hold([3], [1, 0, 0], 12.)); t = time.time(); ended, again, others = None, False, False
+        while not h.done():
+            if not C(3)["strolling"] and ended is None: ended = time.time() - t
+            if ended is not None and C(3)["strolling"]: again = True
+            others |= any(C(n)["strolling"] for n in ALL if n != 3); await asyncio.sleep(.05)
+            if ended is not None and time.time() - t > ended + 1.5: h.cancel(); break
+        v = R(3)["v"]; await let_go()
+        check("조종하면 산책 동작을 마친 뒤 명령대로 (속도 0.20)", ended is not None and not again and abs(v[0] - .2) < .01, (ended, v))
+        check("체크 안 한 로봇은 산책 안 함", not others)
+        t = time.time(); back = False
+        while time.time() - t < 8 and not back: back = C(3)["strolling"]; await asyncio.sleep(.05)
+        check("조종이 끝나면 다시 산책", back, f"{time.time()-t:.1f}초")
+        await say(t="stroll", id=4, on=True); await asyncio.sleep(.5); await say(t="stop"); await asyncio.sleep(.5)
+        check("전체 정지는 산책도 끔", not C(3)["stroll"] and not C(4)["stroll"] and not C(3)["strolling"])
+        await set_(number=3, temp=85.); await say(t="stroll", id=3, on=True); t = time.time(); warm = False
+        while time.time() - t < 8 and not warm: warm = C(3)["strolling"]; await asyncio.sleep(.05)
+        check("서보 90°C 미만(85°C)에서는 산책함", warm and C(3)["stroll"], C(3)["motor_temp_c"])
+        await set_(number=3, temp=92.); await asyncio.sleep(1.)
+        check("서보 90°C 넘으면 산책만 끔 (쉬기 안 함)", not C(3)["stroll"] and R(3)["enabled"] and not R(3)["sitting"] and C(3)["alert"], C(3)["alert"])
+        t = time.time()
+        while C(3)["working"] and time.time() - t < 8: await asyncio.sleep(.1)
+        await set_(number=3, temp=40.)
+        # 기준 방향 맞추기: 모두 같은 쪽에서 0도 기준을 맞춘 뒤 기준(1번)과 2, 4번을 돌려 두고, 맞추기를 누르면 모두 1번 방향으로
+        await say(t="north", ids=ALL); await asyncio.sleep(.3); await say(t="leader", id=1)
+        await hold([1], [0, 0, -1], 1.); await let_go(); await hold([2], [0, 0, 1], 1.5); await let_go(); await hold([4], [0, 0, -1], 3.); await let_go()
+        await asyncio.sleep(.8); target = C(1)["heading"]; before = [C(n)["heading"] for n in ALL]
+        await say(t="align"); t = time.time()
+        while time.time() - t < 15 and (time.time() - t < 1 or any(C(n)["working"] for n in ALL)): await asyncio.sleep(.1)
+        diff = [abs((C(n)["heading"] - target + 180) % 360 - 180) for n in ALL]
+        check("기준 오리 방향으로 모두 돌기", ui["leader"] == 1 and max(diff) <= 10 and not any(C(n)["working"] for n in ALL),
+              f"기준 {target}°, 전 {before}, 차이 {[round(d) for d in diff]}, {time.time()-t:.1f}초")
+        check("기준 오리는 돌지 않음", abs(C(1)["heading"] - target) < 1, [C(n)["message"] for n in ALL])
         # 조종 프로그램이 죽으면 로봇이 스스로 멈춤
         h = asyncio.create_task(hold(ALL, [1, 0, 0], 1.)); await asyncio.sleep(.7); go = sum(moving(n) for n in ALL); h.cancel(); (ps[1].send_signal(signal.SIGSTOP) if hasattr(signal, "SIGSTOP") else ps[1].kill()); t = time.time()
         while any(moving(n) for n in ALL) and time.time() - t < 2: await asyncio.sleep(.005)
