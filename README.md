@@ -1,7 +1,7 @@
 # WonderDuck 한 발 서기 v3 (one_leg)
 
 왼발을 약 3cm 들고 오른발로 5초 서는 동작입니다. 로봇의 기본 동작은 지우지 않고 **추가**합니다.
-고개 끄덕 동작은 [NOD_QUACK.md](NOD_QUACK.md), 지금까지의 실제 로봇 기록은 [RESULT.md](RESULT.md)에 있습니다.
+여러 대를 한 화면에서 조종하는 프로그램은 [fleet/README.md](fleet/README.md), 고개 끄덕 동작은 [NOD_QUACK.md](NOD_QUACK.md), 지금까지의 실제 로봇 기록은 [RESULT.md](RESULT.md)에 있습니다.
 
 **v3는 시뮬레이터에서만 시험했습니다.** v1은 실제 로봇에서 왼발을 들지 못했고 원인은 아직 모릅니다. v3도 안 될 수 있습니다.
 

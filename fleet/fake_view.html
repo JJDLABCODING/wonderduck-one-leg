@@ -1,0 +1,16 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>가짜 로봇 구경</title>
+<style>body{margin:0;background:#11202b;color:#eaf0f5;font:15px "Malgun Gothic",sans-serif}canvas{display:block;width:100vw;height:calc(100vh - 46px)}p{margin:0;padding:12px 18px;height:46px;box-sizing:border-box}</style>
+<p>가짜 로봇을 위에서 본 모습입니다. 실제 로봇이 아닙니다. 한 칸은 0.5m입니다.</p><canvas></canvas>
+<script>
+const c=document.querySelector('canvas'),g=c.getContext('2d');let d=null;
+function go(){const w=new WebSocket(`ws://${location.host}/ws`);w.onmessage=e=>{d=JSON.parse(e.data);draw()};w.onclose=()=>{d=null;setTimeout(go,1000)}}
+function draw(){const k=devicePixelRatio;c.width=c.clientWidth*k;c.height=c.clientHeight*k;const W=c.width,H=c.height,z=Math.min(W/6.5,H/4.2),at=(x,y)=>[W/2-(y+1.8)*z,H*.62-x*z];
+ g.strokeStyle='#223644';for(let i=-20;i<20;i++){const [a]=at(0,i/2),[,b]=at(i/2,0);g.beginPath();g.moveTo(a,0);g.lineTo(a,H);g.moveTo(0,b);g.lineTo(W,b);g.stroke()}
+ for(const r of d.robots){const [x,y]=at(r.x,r.y);g.save();g.translate(x,y);g.globalAlpha=r.online?1:.3;g.save();g.rotate(-r.yaw);const s=z*.12;
+  g.fillStyle=r.fallen?'#d9534a':r.enabled?'#2f6fc0':'#6b7883';g.beginPath();g.ellipse(0,0,s*(r.sitting?1.15:.9),s*1.2,0,0,7);g.fill();
+  const n=-s*(.9-(r.head*-1+r.neck)*-.8);g.fillStyle='#3f86dd';g.beginPath();g.arc(0,n,s*.62,0,7);g.fill();g.fillStyle='#f5c62e';g.beginPath();g.moveTo(-s*.35,n-s*.5);g.lineTo(0,n-s*(1.1+r.mouth*.3));g.lineTo(s*.35,n-s*.5);g.fill();g.restore();
+  g.fillStyle='#eaf0f5';g.textAlign='center';g.font=`${15*k}px "Malgun Gothic",sans-serif`;g.fillText(`${r.number}번`,0,z*.29);g.fillStyle='#a9bac7';g.font=`${12*k}px "Malgun Gothic",sans-serif`;
+  g.fillText(!r.online?'꺼짐':r.fallen?'넘어짐':!r.enabled?'쉬는 중':r.sitting?'앉음':r.skill?'동작 중':'서 있음',0,z*.37);
+  if(r.quacks.some(q=>d.now-q<.35)){g.fillStyle='#ffe07a';g.font=`bold ${20*k}px "Malgun Gothic",sans-serif`;g.fillText('꽥!',0,-z*.32)}g.restore()}}
+go();
+</script></html>
