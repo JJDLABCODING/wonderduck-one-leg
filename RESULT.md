@@ -1,0 +1,80 @@
+# one_leg 실제 로봇 결과 (2026-12-25, 노트북 Claude)
+
+원본 출력: [robot/robot_info.txt](robot/robot_info.txt) (버전, 상태, 동작 목록, 모델 해시와 메타데이터, 로그, 설정)
+
+## 요약
+
+- `one_leg`를 불러와 **1번 실행**했습니다(로봇 프로그램이 받아들이고 로그에 `skill started skill=one_leg`).
+- **실제 몸 동작은 미확인**입니다. 발이 떨어졌는지, 넘어지려 했는지, 몇 초 버텼는지 기록하지 못했습니다. 영상 없음.
+- README의 설치 방법은 이 로봇에서 **그대로는 안 됩니다** (아래 "안 맞았던 것").
+- 실행 몇 분 뒤 **오른쪽 무릎 서보가 87°C**까지 올랐습니다. 다음 시험 전에 꼭 확인하세요.
+
+## 버전
+
+| 항목 | 값 |
+|---|---|
+| 로봇 OS | WonderDuck (Ubuntu 20.04.6 기반) |
+| 로봇 코드 | `/home/wonderduck/wonderduck`, 커밋 `4405068` (2026-12-05). README가 본 코드는 `ef02deb` |
+| `robotd` (로봇 본체) | 0.1.6, rev 4405068, 빌드 2026-12-05, API v63 |
+| `robotctl` (명령 프로그램) | 0.1.5, rev unknown, 빌드 2026-11-24, API v62 |
+| WonderDuck Studio | v0.2.0 |
+| `updaterd`, `configd` | 실행되지 않음 (소켓 없음) |
+
+## 안 맞았던 것
+
+| # | README의 가정 | 이 로봇의 실제 | 대응 |
+|---|---|---|---|
+| 1 | `/usr/local/bin/robotctl` | 없음. `/home/wonderduck/wonderduck/bin/robotctl` | 경로 변경 |
+| 2 | `robotctl`과 `robotd` 버전이 같음 | v62 대 v63 (경고 후 계속 동작) | 3번 참고 |
+| 3 | `policy add`가 설정을 씀 | 실패: 옛 `robotctl`이 `[media] quality = "960p30"`을 모름 | 설정 복사본(720p30)에 `robotctl policy --file <복사본> add ...` 실행 후 생긴 `[[policy.skill]]` 블록만 실제 설정에 넣음 |
+| 4 | `policy add`하면 동작이 불러와짐 | `robotd`가 `--enable-policies`로 시작해 정해진 이름(`kick_left` 등, 예외 `headstand`)이 아닌 동작을 **버림** (`robotd/src/main.rs`의 `PolicyOverrides::apply`) | 옵션을 빼는 드롭인 추가 |
+| 5 | `policy list`에 있으면 성공 | 목록은 **설정 파일** 기준이라 버려진 동작도 보임. `robot do`는 `no skill named "one_leg"` | 실행해 봐야 확인됨 |
+| 6 | 설정의 모델 경로가 그대로 쓰임 | 옵션의 `velocity`가 걷기 모델을 `walking.onnx`에서 `velocity.onnx`로 바꿔 씀 | 옵션을 뺄 때 설정의 `walk`도 `velocity.onnx`로 변경 |
+
+`robot do`는 `--pad-config` 없이 동작했습니다. 3번 문제는 설정을 **쓰는** 명령에서 확인했습니다.
+
+## 모델 호환성 (문제 없음)
+
+- `default_joint_pos`: `one_leg`와 로봇 모델들이 **같음**. README가 걱정한 거부는 없었습니다.
+- 관절 순서, 관측 이름, `command_names`(`twist,head_pose,body_pose`), `action_scale` 1.0: 확인한 `standing`, `velocity`, `walking`과 같음.
+- `one_leg.onnx` sha256이 README와 일치.
+
+## 다시 설치하는 순서 (이 로봇에서 성공한 방법)
+
+1. 로봇을 **앉혀서 힘이 풀린 상태**로 만듭니다(로그의 `rest: movement complete, releasing all servos`).
+2. `/etc/robot/robotd.toml` 백업 후 `one_leg.onnx`를 `/home/wonderduck/`에 복사.
+3. 설정의 `[safety]` 앞에 추가:
+   ```toml
+   [[policy.skill]]
+   name = "one_leg"
+   path = "/home/wonderduck/one_leg.onnx"
+   duration = 5.0
+   command = [1.0, 0.0, 0.0]
+   unwind = [0.0, 0.0, 0.0]
+   unwind_s = 3.0
+   ```
+4. 설정의 `walk`를 `/home/wonderduck/wonderduck/policies/velocity.onnx`로 변경.
+5. `/etc/systemd/system/robotd.service.d/zz-one-leg.conf`를 만듭니다. 내용은 `[Service]`, 빈 `ExecStart=`, 그리고 `source.conf`의 `ExecStart` 전체에서 `--enable-policies` 줄만 뺀 것.
+6. `sudo systemctl daemon-reload && sudo systemctl restart robotd`
+7. 되돌리기: 드롭인 삭제, 설정 백업 복원, 6번 다시 실행.
+
+적용 후 `policy list`의 모델 경로는 전과 같았고 `health`는 healthy였습니다. 소프트웨어를 업데이트하면 `source.conf`가 바뀔 수 있으니 5번을 다시 확인하세요.
+
+## 실행 기록
+
+| 항목 | 값 |
+|---|---|
+| 실행 횟수 | 1 (`--hold 5 --unwind 3`) |
+| 시각 (로봇 시계) | 11:12:28 |
+| 배터리 | 실행 전 7.66V (66%), 직후 7.56V |
+| 오른쪽 무릎 온도 | 앉기 전 73°C(재시작 직후, 11:09) → 실행 전 63°C → 직후 67°C → 11:14 무렵 85°C → 이후 87°C |
+| 바닥 종류, 넘어짐, 발 들림 | 미확인 |
+
+- 실행 중 `joint targets clamped to the joint travel` 경고가 약 1초 간격으로 계속 나왔습니다. 정책을 켤 때에도 나온 경고라 `one_leg`만의 문제인지는 미확인입니다.
+- `max:..V, min:6.9V[id34]` 전압 경고는 `one_leg`와 상관없는 시간에도 반복됐습니다. 원인 미확인.
+- 무릎 온도는 실행 뒤 계속 서 있고 발차기를 하는 동안 올랐습니다. 원인 미확인.
+
+## 학습 PC에서 볼 것
+
+- 관절 목표값이 잘리는지: 학습 때 관절 가동 범위가 실제 로봇과 같은지 확인.
+- 오른쪽 무릎 부담(토크, 자세)을 줄일 수 있는지 확인.

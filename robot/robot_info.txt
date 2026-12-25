@@ -1,0 +1,248 @@
+##### version
+warning: robotd speaks API v63 and this robotctl speaks v62, so they were not built together. Carrying on — a call that cannot be served will name itself. `/usr/local/bin/robotctl` follows the installed release: older than the daemon means this is a copy from somewhere else, newer means the few seconds after an update.
+robotctl   0.1.5  rev unknown
+
+running
+  updaterd   unavailable — cannot reach updaterd at /run/updaterd.sock: No such file or directory (os error 2)
+  robotd     0.1.6    rev 4405068
+  configd    unavailable — cannot reach configd at /run/configd.sock: No such file or directory (os error 2)
+
+! updaterd could not be asked what it is running: cannot reach updaterd at /run/updaterd.sock: No such file or directory (os error 2)
+Nothing is listening at that path. Is the service running, and is this the socket it was told to use?  systemctl status updaterd
+
+! configd could not be asked what it is running: cannot reach configd at /run/configd.sock: No such file or directory (os error 2)
+Nothing is listening at that path. Is the service running, and is this the socket it was told to use?  systemctl status configd
+##### health
+robot     healthy
+  loop      50.0 of 50.0 Hz · 14353 ticks · 1 missed · last 12 ms ago
+  bus       ok
+  imu       ready
+  battery   7.60 V (63%)
+  motors    85 °C max (right_knee) · 50 °C mean
+  cpu       47 °C
+camera    28.8 fps, 1280x960 UYVY, 31 dropped — 2 viewers
+
+software
+  updaterd  unavailable — cannot reach updaterd at /run/updaterd.sock: No such file or directory (os error 2)
+  robotd    0.1.6 (rev 4405068)
+  configd   unavailable — cannot reach configd at /run/configd.sock: No such file or directory (os error 2)
+
+! updaterd could not be asked what it is running: cannot reach updaterd at /run/updaterd.sock: No such file or directory (os error 2)
+Nothing is listening at that path. Is the service running, and is this the socket it was told to use?  systemctl status updaterd
+
+! configd could not be asked what it is running: cannot reach configd at /run/configd.sock: No such file or directory (os error 2)
+Nothing is listening at that path. Is the service running, and is this the socket it was told to use?  systemctl status configd
+##### policy list
+mode: walk
+
+   SLOT         ORIGIN     POLICY
+ * walk         local      /home/wonderduck/wonderduck/model-current/walk-initial/velocity.onnx
+   velstand     -          (none)
+ * stand        local      /home/wonderduck/wonderduck/model-current/stand-initial/standing.onnx
+ * sitstand     local      /home/wonderduck/wonderduck/model-current/sitstand-initial/sitstand.onnx
+ * ground_pick  local      /home/wonderduck/wonderduck/model-current/ground_pick-initial/ground_pick.onnx
+ * kick_left    local      /home/wonderduck/wonderduck/model-current/kick_left-initial/ball_kick_left.onnx
+ * kick_right   local      /home/wonderduck/wonderduck/model-current/kick_right-initial/ball_kick_right.onnx
+ * roulade      off        switched off
+
+* 7 slots set by config rather than this robot's own — `sudo robotctl policy reset` returns them all.
+
+   SKILL        RUNS FOR  POLICY
+   kick_left       0.5 s  /home/wonderduck/wonderduck/policies/ball_kick_left.onnx
+   kick_right      0.5 s  /home/wonderduck/wonderduck/policies/ball_kick_right.onnx
+ * one_leg           5 s  /home/wonderduck/one_leg.onnx
+   ground_pick         —  driven by the robot itself
+   sit_toggle          —  driven by the robot itself
+
+* 1 from config. `robotctl policy remove <skill>` puts one back.
+##### pad
+##### git
+4405068 2026-12-05 19:17:04 +0800 Complete obstacle turns without a valid ToF distance
+##### binaries
+-rwxrwxr-x 1 wonderduck wonderduck 4490136 2026-11-24 15:09 target/release/robotctl
+-rwxr-xr-x 1 wonderduck wonderduck 6940016 2026-12-05 19:26 target/release/robotd
+##### models
+2d0ba9122feccd3a5fc05518f9fe1b6f9f7229352f91e8aebeff09daddcc492b policies/ball_kick_left.onnx -> /home/wonderduck/wonderduck/model-current/kick_left-initial/ball_kick_left.onnx
+7d83aa47edff9bc6b8bf047a52881e742de554aadf602f4b46bfcae3890a5c2c policies/ball_kick_right.onnx -> /home/wonderduck/wonderduck/model-current/kick_right-initial/ball_kick_right.onnx
+f4598f90b8eb04993015a6127ee91af96e739136d7e00739d86192571c8918c0 policies/ground_pick.onnx -> /home/wonderduck/wonderduck/model-current/ground_pick-initial/ground_pick.onnx
+e65bd2582d1db58b305f4c9474896537818bda5c4b561e5757254e1b2a32dcfc policies/sitstand.onnx -> /home/wonderduck/wonderduck/model-current/sitstand-initial/sitstand.onnx
+dc7675eee5547fd063b4d6b7846a84c9dcd7db059d1980c615a39ddb858c5daa policies/standing.onnx -> /home/wonderduck/wonderduck/model-current/stand-initial/standing.onnx
+c9b4ec94d32eecf963dd1add81520d9dbbc8ac402d1747d162779c9da9123051 policies/velocity.onnx -> /home/wonderduck/wonderduck/model-current/walk-initial/velocity.onnx
+9c6b7dd7fd6e28057154601e0ab9de8593c2e98d49567222feb0b19838f2e8dd policies/walking.onnx -> /home/wonderduck/wonderduck/policies/walking.onnx
+fd7e5a426a12d453a62d639825c010a3524838a85e50bc7852d2100642a1a345 /home/wonderduck/one_leg.onnx -> /home/wonderduck/one_leg.onnx
+##### meta
+== policies/standing.onnx
+joint_names = left_hip_yaw,left_hip_roll,left_hip_pitch,left_knee,left_ankle,neck_pitch,head_pitch,head_yaw,head_roll,right_hip_yaw,right_hip_roll,right_hip_pitch,right_knee,right_ankle
+default_joint_pos = -0.0107378652,-0.073631078,-0.386563152,0,0.386563152,0.411106855,0.349747628,0,0,0.0107378652,0.073631078,0.386563152,0,-0.386563152
+command_names = twist,head_pose,body_pose
+observation_names = base_ang_vel,projected_gravity,joint_pos,joint_vel,actions,command,head_command,body_command
+action_scale = 1.0
+joint_stiffness = 1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000
+joint_damping = -0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000
+run_path = local
+== policies/velocity.onnx
+joint_names = left_hip_yaw,left_hip_roll,left_hip_pitch,left_knee,left_ankle,neck_pitch,head_pitch,head_yaw,head_roll,right_hip_yaw,right_hip_roll,right_hip_pitch,right_knee,right_ankle
+default_joint_pos = -0.0107378652,-0.073631078,-0.386563152,0,0.386563152,0.411106855,0.349747628,0,0,0.0107378652,0.073631078,0.386563152,0,-0.386563152
+command_names = twist,head_pose,body_pose
+observation_names = base_ang_vel,projected_gravity,joint_pos,joint_vel,actions,command,head_command,body_command
+action_scale = 1.0
+joint_stiffness = 1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000
+joint_damping = -0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000
+run_path = local
+== policies/walking.onnx
+joint_names = left_hip_yaw,left_hip_roll,left_hip_pitch,left_knee,left_ankle,neck_pitch,head_pitch,head_yaw,head_roll,right_hip_yaw,right_hip_roll,right_hip_pitch,right_knee,right_ankle
+default_joint_pos = -0.0107378652,-0.073631078,-0.386563152,0,0.386563152,0.411106855,0.349747628,0,0,0.0107378652,0.073631078,0.386563152,0,-0.386563152
+command_names = twist,head_pose,body_pose
+observation_names = base_ang_vel,projected_gravity,joint_pos,joint_vel,actions,command,head_command,body_command
+action_scale = 1.0
+joint_stiffness = 1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000
+joint_damping = -0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000
+run_path = 2026-11-09_10-39-16_uniform_speed
+== /home/wonderduck/one_leg.onnx
+joint_names = left_hip_yaw,left_hip_roll,left_hip_pitch,left_knee,left_ankle,neck_pitch,head_pitch,head_yaw,head_roll,right_hip_yaw,right_hip_roll,right_hip_pitch,right_knee,right_ankle
+default_joint_pos = -0.0107378652,-0.073631078,-0.386563152,0,0.386563152,0.411106855,0.349747628,0,0,0.0107378652,0.073631078,0.386563152,0,-0.386563152
+command_names = twist,head_pose,body_pose
+observation_names = base_ang_vel,projected_gravity,joint_pos,joint_vel,actions,command,head_command,body_command
+action_scale = 1.0
+joint_stiffness = 1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000
+joint_damping = -0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000,-0.000
+run_path = local
+##### onnxruntime
+ModuleNotFoundError: No module named 'onnxruntime'
+##### run log
+-- Logs begin at Fri 2026-12-25 10:57:05 CST, end at Fri 2026-12-25 11:14:42 CST. --
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.12  WARN torque on=true
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.15  INFO torque verified on=true
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.15  WARN robot.init: torque on, holding current pose
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.15  WARN IMU input old source=id200 reason=over_age age_ms=32.54 limit_ms=20.00 run=1
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.15  WARN joint targets clamped to the joint travel
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.16  INFO IMU input fresh again source=id200 age_ms=0.51
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.31  WARN fall state changed fallen=true gravity_z=0.04
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.77  WARN max:7.8V，min:6.9V[id34：1]
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.77  WARN fall state changed fallen=false gravity_z=-0.50
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.84  WARN joint targets clamped to the joint travel
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.89  WARN intents went stale — the velocity command is zeroed
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.93  WARN joint targets clamped to the joint travel
+Dec 25 11:12:08 hiwonder robotd[6589]: 03:12:08.29  WARN joint targets clamped to the joint travel
+Dec 25 11:12:10 hiwonder robotd[6589]: 03:12:10.64  WARN joint targets clamped to the joint travel
+Dec 25 11:12:10 hiwonder robotd[6589]: 03:12:10.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:10 hiwonder robotd[6589]: 03:12:10.75  WARN joint targets clamped to the joint travel
+Dec 25 11:12:11 hiwonder robotd[6589]: 03:12:11.11  WARN joint targets clamped to the joint travel
+Dec 25 11:12:13 hiwonder robotd[6589]: 03:12:13.06  WARN single-zone sensor diagnostic: /usr/local/lib/python3.8/dist-packages/adafruit_blinka/microcontroller/generic_linux/i2c.py:30: RuntimeWarning: I2C frequency is not settable in python, ignoring!
+Dec 25 11:12:13 hiwonder robotd[6589]: 03:12:13.06  WARN single-zone sensor diagnostic:   warnings.warn(
+Dec 25 11:12:13 hiwonder robotd[6589]: 03:12:13.06  WARN single-zone sensor diagnostic: distance sensor invalid readings: 35/200, last_raw=8190
+Dec 25 11:12:28 hiwonder robotd[6589]: 03:12:28.70  INFO skill started skill=one_leg
+Dec 25 11:12:28 hiwonder robotd[6589]: 03:12:28.70  WARN joint targets clamped to the joint travel
+Dec 25 11:12:29 hiwonder robotd[6589]: 03:12:29.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:30 hiwonder robotd[6589]: 03:12:30.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:31 hiwonder robotd[6589]: 03:12:31.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:32 hiwonder robotd[6589]: 03:12:32.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:33 hiwonder robotd[6589]: 03:12:33.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:34 hiwonder robotd[6589]: 03:12:34.67  WARN joint targets clamped to the joint travel
+Dec 25 11:12:35 hiwonder robotd[6589]: 03:12:35.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:36 hiwonder robotd[6589]: 03:12:36.68  WARN joint targets clamped to the joint travel
+Dec 25 11:12:36 hiwonder robotd[6589]: 03:12:36.92  WARN joint targets clamped to the joint travel
+Dec 25 11:12:37 hiwonder robotd[6589]: 03:12:37.07  WARN joint targets clamped to the joint travel
+Dec 25 11:12:37 hiwonder robotd[6589]: 03:12:37.14  WARN joint targets clamped to the joint travel
+Dec 25 11:12:37 hiwonder robotd[6589]: 03:12:37.21  WARN max:7.5V，min:6.9V[id34：2]
+Dec 25 11:12:37 hiwonder robotd[6589]: 03:12:37.37  WARN joint targets clamped to the joint travel
+Dec 25 11:12:39 hiwonder robotd[6589]: 03:12:39.53  WARN joint targets clamped to the joint travel
+Dec 25 11:12:39 hiwonder robotd[6589]: 03:12:39.89  WARN joint targets clamped to the joint travel
+Dec 25 11:12:40 hiwonder robotd[6589]: 03:12:40.01  WARN joint targets clamped to the joint travel
+Dec 25 11:12:40 hiwonder robotd[6589]: 03:12:40.25  WARN joint targets clamped to the joint travel
+##### clamp warnings per minute since restart
+     25 11:12
+      6 11:13
+##### skill/volt log
+Dec 25 10:59:33 hiwonder robotd[522]: 02:59:33.55  WARN max:7.2V，min:6.8V[id34：1]
+Dec 25 10:59:35 hiwonder robotd[522]: 02:59:35.97  INFO skill started skill=sit_toggle
+Dec 25 10:59:36 hiwonder robotd[522]: 02:59:36.57  WARN max:7.2V，min:6.9V[id34：6]
+Dec 25 10:59:44 hiwonder robotd[522]: 02:59:44.59  INFO rest: entering seated pose
+Dec 25 10:59:46 hiwonder robotd[522]: 02:59:46.59  INFO rest: seated pose complete, policy disabled, starting rest.csv
+Dec 25 10:59:47 hiwonder robotd[522]: 02:59:47.67  WARN max:7.2V，min:6.9V[id34：2]
+Dec 25 10:59:48 hiwonder robotd[522]: 02:59:48.69  WARN max:7.1V，min:6.9V[id34：21]
+Dec 25 10:59:49 hiwonder robotd[522]: 02:59:49.71  WARN max:7.1V，min:6.9V[id34：40]
+Dec 25 10:59:50 hiwonder robotd[522]: 02:59:50.71  WARN max:7.1V，min:6.9V[id30：31，id31：33，id34：46，id11：23，id12：19]
+Dec 25 10:59:52 hiwonder robotd[522]: 02:59:52.69  INFO rest: movement complete, releasing all servos
+Dec 25 11:00:17 hiwonder robotd[522]: 03:00:17.05  WARN max:7.6V，min:6.8V[id34：5]
+Dec 25 11:00:18 hiwonder robotd[522]: 03:00:18.05  WARN max:7.2V，min:6.8V[id34：1]
+Dec 25 11:00:19 hiwonder robotd[522]: 03:00:19.05  WARN max:7.5V，min:6.8V[id34：1]
+Dec 25 11:00:20 hiwonder robotd[522]: 03:00:20.07  WARN max:7.5V，min:6.9V[id34：3]
+Dec 25 11:00:21 hiwonder robotd[522]: 03:00:21.07  WARN max:7.4V，min:6.9V[id34：6]
+Dec 25 11:00:22 hiwonder robotd[522]: 03:00:22.07  WARN max:7.4V，min:6.9V[id34：1]
+Dec 25 11:00:24 hiwonder robotd[522]: 03:00:24.27  INFO skill started skill=sit_toggle
+Dec 25 11:00:25 hiwonder robotd[522]: 03:00:25.85  INFO skill started skill=sit_toggle
+Dec 25 11:00:26 hiwonder robotd[522]: 03:00:26.11  WARN max:7.5V，min:6.7V[id34：1]
+Dec 25 11:00:27 hiwonder robotd[522]: 03:00:27.13  WARN max:7.4V，min:6.7V[id34：2]
+Dec 25 11:00:28 hiwonder robotd[522]: 03:00:28.77  INFO skill started skill=kick_left
+Dec 25 11:00:30 hiwonder robotd[522]: 03:00:30.09  INFO skill started skill=kick_right
+Dec 25 11:04:29 hiwonder robotd[522]: 03:04:29.03  INFO skill started skill=ground_pick
+Dec 25 11:05:28 hiwonder robotd[522]: 03:05:28.82  INFO rest: entering seated pose
+Dec 25 11:05:30 hiwonder robotd[522]: 03:05:30.79  INFO rest: seated pose complete, policy disabled, starting rest.csv
+Dec 25 11:05:36 hiwonder robotd[522]: 03:05:36.89  INFO rest: movement complete, releasing all servos
+Dec 25 11:05:39 hiwonder robotd[522]: 03:05:39.49  WARN max:7.7V，min:6.8V[id34：2]
+Dec 25 11:05:43 hiwonder robotd[522]: 03:05:43.55  WARN max:7.5V，min:6.9V[id34：3]
+Dec 25 11:07:14 hiwonder robotd[522]: 03:07:14.37  INFO skill started skill=kick_left
+Dec 25 11:07:16 hiwonder robotd[522]: 03:07:16.33  INFO skill started skill=kick_right
+Dec 25 11:07:22 hiwonder robotd[522]: 03:07:22.11  INFO skill started skill=ground_pick
+Dec 25 11:09:23 hiwonder robotd[522]: 03:09:23.51  INFO rest: entering seated pose
+Dec 25 11:09:25 hiwonder robotd[522]: 03:09:25.51  INFO rest: seated pose complete, policy disabled, starting rest.csv
+Dec 25 11:09:31 hiwonder robotd[522]: 03:09:31.61  INFO rest: movement complete, releasing all servos
+Dec 25 11:09:52 hiwonder robotd[6589]: 03:09:52.43  WARN policy loaded mode=walk
+Dec 25 11:12:07 hiwonder robotd[6589]: 03:12:07.77  WARN max:7.8V，min:6.9V[id34：1]
+Dec 25 11:12:28 hiwonder robotd[6589]: 03:12:28.70  INFO skill started skill=one_leg
+Dec 25 11:12:37 hiwonder robotd[6589]: 03:12:37.21  WARN max:7.5V，min:6.9V[id34：2]
+Dec 25 11:13:36 hiwonder robotd[6589]: 03:13:36.67  INFO skill started skill=kick_right
+Dec 25 11:13:38 hiwonder robotd[6589]: 03:13:38.53  INFO skill started skill=kick_left
+##### toml
+[bus]
+position_p_gain = 15
+protocol = "hx"
+port = "/dev/ttyS3"
+
+[control]
+hz = 50
+
+[policy]
+ground_pick_period = 4.5
+ground_pick_end_phase = 1.0
+enabled = true
+mode = "walk"
+walk = "/home/wonderduck/wonderduck/policies/velocity.onnx"
+stand = "/home/wonderduck/wonderduck/policies/standing.onnx"
+sitstand = "/home/wonderduck/wonderduck/policies/sitstand.onnx"
+ground_pick = "/home/wonderduck/wonderduck/policies/ground_pick.onnx"
+kick_left = "/home/wonderduck/wonderduck/policies/ball_kick_left.onnx"
+kick_right = "/home/wonderduck/wonderduck/policies/ball_kick_right.onnx"
+roulade = "none"
+action_scale = 1.0
+standing_action_scale = 1.0
+ground_pick_action_scale = 1.0
+head_lowpass = 1.0
+legs_lowpass = 1.0
+voltage_adapt = false
+
+[[policy.skill]]
+name = "one_leg"
+path = "/home/wonderduck/one_leg.onnx"
+duration = 5.0
+command = [1.0, 0.0, 0.0]
+unwind = [0.0, 0.0, 0.0]
+unwind_s = 3.0
+
+[safety]
+limp_fall = true
+[pad]
+a = "sit_toggle"
+lb = "kick_left"
+rb = "kick_right"
+
+[audio]
+device = "plughw:aic3104"
+player = "/home/wonderduck/wonderduck/scripts/audio-output.py"
+
+[idle]
+enabled = false
+
+[media]
+quality = "960p30"
