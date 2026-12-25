@@ -4,7 +4,7 @@
 로봇마다 조종 통로(ws://주소:8081/control)에 하나씩 연결하고 초당 25번 신호를 보낸다.
 브라우저 신호가 0.3초 끊기면 이 프로그램이 멈추고, 이 프로그램이 끊기면 로봇이 0.15초 뒤 스스로 멈춘다.
 """
-import argparse, asyncio, json, logging, re, sys, time
+import argparse, asyncio, json, logging, math, re, sys, time
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -39,6 +39,9 @@ class Robot:
         self.socket, self.status, self.controls, self.status_at = None, {}, {}, 0
         self.want, self.want_until, self.job, self.message, self.error = (0, 0, 0), 0, None, "", ""
         self.overlay, self.seq, self.request, self.replies, self.task, self.mode_retry = {}, 0, 0, {}, None, 0
+        # "북쪽" 기준일 때의 yaw. 로봇에 지자기 센서가 없어 yaw의 0은 켤 때마다 임의로 정해진다.
+        # 그래서 연결이 끊기면(로봇을 다시 켰을 수 있음) 기준을 지운다.
+        self.north = None
 
     # ---- 연결 ----
     async def run(self):
@@ -56,7 +59,7 @@ class Robot:
             except asyncio.CancelledError: raise
             except Exception as e: self.error = "연결 안 됨" if self.socket is None else "연결 끊김"; self.detail = repr(e)
             finally:
-                self.socket, self.status, self.controls, self.overlay = None, {}, {}, {}
+                self.socket, self.status, self.controls, self.overlay, self.north = None, {}, {}, {}, None
                 self.halt()
                 for f in self.replies.values():
                     if not f.done(): f.set_exception(Refused("연결 끊김"))
@@ -108,9 +111,23 @@ class Robot:
         self.want_until = 0; self.overlay = {}
         if self.job: self.job.cancel(); self.job = None
 
+    def yaw(self):
+        """IMU 자세에서 yaw(도, 왼쪽으로 돌면 커짐). 크게 기울었거나 값이 없으면 None."""
+        q = self.status.get("imu_quat")
+        if not q or len(q) != 4 or time.monotonic() - self.status_at > 1: return None
+        w, x, y, z = q
+        if 1 - 2 * (x * x + y * y) < math.cos(math.radians(45)): return None   # 누워 있으면 방향이 의미 없다
+        return math.degrees(math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+
+    def heading(self):
+        """나침반 방향(도, 북 0, 동 90). 북쪽 기준을 맞추지 않았으면 None."""
+        yaw = self.yaw()
+        return None if yaw is None or self.north is None else round((self.north - yaw) % 360, 1)
+
     def public(self):
         s = self.status
-        return dict(number=self.number, name=self.name, host=self.host, connected=self.socket is not None, error=self.error,
+        return dict(heading=self.heading(), tilted=self.socket is not None and bool(s.get("imu_quat")) and self.yaw() is None,
+                    north_set=self.north is not None,number=self.number, name=self.name, host=self.host, connected=self.socket is not None, error=self.error,
                     message=self.message, busy=self.busy(), can_move=self.can_move(), working=self.job is not None,
                     owner=self.controls.get("human_owner"), latency=round(self.socket.latency * 1000) if self.socket else None,
                     **{k: s.get(k) for k in ("battery_volts", "battery_percent", "motor_temp_c", "motor_name", "sitting", "fallen",
@@ -237,6 +254,11 @@ async def main():
                         for r in chosen:
                             holding.add(r); r.want = (v[0] * MAX_SPEED * scale, v[1] * MAX_SPEED * scale, v[2] * MAX_TURN * max(scale, TURN_MIN_SCALE))
                             r.want_until = time.monotonic() + HOLD_TTL if any(v) else 0
+                    elif kind == "north":
+                        for r in chosen:
+                            yaw = r.yaw()
+                            if yaw is None: r.message = "방향을 읽을 수 없음 (연결이나 자세 확인)"
+                            else: r.north, r.message = yaw, "지금 방향을 북쪽으로 맞춤"
                     elif kind == "do" and m["name"] in COMMANDS:
                         for n, r in enumerate(chosen): r.start(m["name"], WAVE * n if m.get("wave") else 0)
                     elif kind == "edit":

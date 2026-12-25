@@ -38,6 +38,11 @@ async def main():
         await hold([2], [0, 1, 0], .8); v = R(2)["v"]; await let_go(); check("왼쪽 걸음은 왼쪽(+y)", v[1] > .1 and v[0] == 0, v)
         await hold([2], [0, 0, 1], .8); v = R(2)["v"]; await let_go(); check("왼쪽 돌기는 왼쪽(+), 최고 1.0", .95 < v[2] < 1.05, v)
         await hold([2], [0, 0, -1], .8, speed=.25); v = R(2)["v"]; await let_go(); check("느린 속도에서도 제자리 돌기는 0.6", -.65 < v[2] < -.55 and v[0] == 0, v)
+        # 방향: 기준을 맞추기 전에는 없음, 맞추면 북 0도, 오른쪽으로 돌면 동쪽으로
+        await asyncio.sleep(.5); before = C(2)["heading"]; await say(t="north", ids=[2]); await asyncio.sleep(.5); h0 = C(2)["heading"]
+        check("방향: 기준 전에는 없음, 맞추면 북(0도)", before is None and h0 is not None and min(h0, 360 - h0) < 3 and C(3)["heading"] is None, (before, h0))
+        await hold([2], [0, 0, -1], .8); await let_go(); await asyncio.sleep(.5); h1 = C(2)["heading"]
+        check("방향: 오른쪽으로 돌면 동쪽(+)", h1 is not None and 25 < h1 < 70, h1)
         # 화면 신호가 끊기면 멈춤
         await hold(ALL, [1, 0, 0], .8); go = all(moving(n) for n in ALL); t = time.time()
         while any(moving(n) for n in ALL) and time.time() - t < 3: await asyncio.sleep(.01)

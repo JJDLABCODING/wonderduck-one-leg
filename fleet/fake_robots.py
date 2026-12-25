@@ -54,7 +54,9 @@ class Robot:
                  motor_name="right_knee", motor_id=23, motor_temp_c=round(self.temp, 1), cpu_temp_c=47., robot_mode="walk",
                  policy="stand", rest_phase="resting" if self.resting else ("idle" if self.enabled else "rested"),
                  motion_enabled=self.enabled, motion_homed=self.enabled, power_status_sequence=0, fallen=self.fallen,
-                 limp=False, current_velocity=self.v, loop_hz=50.)
+                 limp=False, current_velocity=self.v, loop_hz=50.,
+                 # 실제 로봇처럼 켤 때 임의의 방향을 0으로 본다. 번호마다 다르게 둔다.
+                 imu_quat=[math.cos((self.yaw + self.number) / 2), 0., 0., math.sin((self.yaw + self.number) / 2)])
         if self.skill: s["active_skill"] = self.skill
         return s
 
