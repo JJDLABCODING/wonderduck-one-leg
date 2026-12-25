@@ -19,7 +19,10 @@ sys.path[:0] = [str(HERE.parent / "robot"), str(HERE.parent)]  # nod_quack.py는
 import nod_quack as nod
 
 PERIOD, HOLD_TTL, HEAD_SCALE = .04, .3, 2.5
-MAX_SPEED, MAX_TURN = .20, .6     # 이 화면에서 허용하는 최고 속도 (로봇 자체 한계는 0.3 m/s, 1.0 rad/s)
+MAX_SPEED, MAX_TURN = .20, 1.     # 이 화면에서 허용하는 최고 속도 (로봇 자체 한계는 0.3 m/s, 1.0 rad/s)
+# 회전은 속도 막대를 낮춰도 이 비율 아래로 줄이지 않는다. 실제 로봇은 0.3 rad/s 이하의 제자리 돌기를 받아도
+# 제자리걸음만 하고 몸이 돌지 않았다(2026-12-25). 순정 컨트롤러는 최대 1.0 rad/s로 돌린다.
+TURN_MIN_SCALE = .6
 WAVE = .35
 ADDRESS = re.compile(r"[A-Za-z0-9.-]+(:\d{1,5})?")
 REASONS = {"控制权已被其他设备占用": "게임패드나 Studio가 조종 중", "请等待连接并松开所有控制后重新操作": "로봇이 아직 준비 안 됨",
@@ -232,7 +235,7 @@ async def main():
                     elif kind == "move":
                         v = [max(-1., min(1., float(k))) for k in m["v"]]; scale = max(0., min(1., float(m["speed"])))
                         for r in chosen:
-                            holding.add(r); r.want = (v[0] * MAX_SPEED * scale, v[1] * MAX_SPEED * scale, v[2] * MAX_TURN * scale)
+                            holding.add(r); r.want = (v[0] * MAX_SPEED * scale, v[1] * MAX_SPEED * scale, v[2] * MAX_TURN * max(scale, TURN_MIN_SCALE))
                             r.want_until = time.monotonic() + HOLD_TTL if any(v) else 0
                     elif kind == "do" and m["name"] in COMMANDS:
                         for n, r in enumerate(chosen): r.start(m["name"], WAVE * n if m.get("wave") else 0)

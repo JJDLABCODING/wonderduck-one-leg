@@ -36,7 +36,8 @@ async def main():
         while moving(1) and time.time() - t < 2: await asyncio.sleep(.01)
         check("떼면 멈춤", time.time() - t < .3, f"{time.time()-t:.2f}초"); check("앞으로 간 거리", R(1)["x"] - a[0][0] > .2 and R(2)["x"] == a[1][0], f"{R(1)['x']-a[0][0]:.2f}m")
         await hold([2], [0, 1, 0], .8); v = R(2)["v"]; await let_go(); check("왼쪽 걸음은 왼쪽(+y)", v[1] > .1 and v[0] == 0, v)
-        await hold([2], [0, 0, 1], .8); v = R(2)["v"]; await let_go(); check("왼쪽 돌기는 왼쪽(+)", .5 < v[2] < .65, v)
+        await hold([2], [0, 0, 1], .8); v = R(2)["v"]; await let_go(); check("왼쪽 돌기는 왼쪽(+), 최고 1.0", .95 < v[2] < 1.05, v)
+        await hold([2], [0, 0, -1], .8, speed=.25); v = R(2)["v"]; await let_go(); check("느린 속도에서도 제자리 돌기는 0.6", -.65 < v[2] < -.55 and v[0] == 0, v)
         # 화면 신호가 끊기면 멈춤
         await hold(ALL, [1, 0, 0], .8); go = all(moving(n) for n in ALL); t = time.time()
         while any(moving(n) for n in ALL) and time.time() - t < 3: await asyncio.sleep(.01)
