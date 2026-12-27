@@ -112,6 +112,18 @@ async def main():
         check("조종이 끝나면 다시 산책", back, f"{time.time()-t:.1f}초")
         await say(t="stroll", id=4, on=True); await asyncio.sleep(.5); await say(t="stop"); await asyncio.sleep(.5)
         check("전체 정지는 산책도 끔", not C(3)["stroll"] and not C(4)["stroll"] and not C(3)["strolling"])
+        # 대기: 제자리에서 꽥꽥이나 끄덕만. 산책과 둘 중 하나만 켜진다
+        await say(t="wait", id=4, on=True); t = time.time(); kinds, walked = set(), False
+        while time.time() - t < 30 and len(kinds) < 4:
+            if C(4)["strolling"] and C(4)["message"]: kinds.add(C(4)["message"])
+            walked |= any(abs(x) > .001 for x in R(4)["v"][:2]); await asyncio.sleep(.05)
+        check("대기는 제자리에서 네 가지 동작만 (앞뒤옆 걸음 없음)", kinds == {"대기: 꽥꽥", "대기: 왼쪽 보기", "대기: 오른쪽 보기", "대기: 좌우로 돌기"} and not walked and not C(4)["stroll"], (kinds, walked))
+        await say(t="stroll", id=4, on=True); await asyncio.sleep(.3); a1 = (C(4)["stroll"], C(4)["wait"])
+        await say(t="wait", id=4, on=True); await asyncio.sleep(.3); a2 = (C(4)["stroll"], C(4)["wait"])
+        check("산책과 대기는 동시에 켜지지 않음", a1 == (True, False) and a2 == (False, True), (a1, a2))
+        await say(t="stop"); await asyncio.sleep(.5); check("전체 정지는 대기도 끔", not C(4)["wait"])
+        t = time.time()
+        while C(4)["working"] and time.time() - t < 8: await asyncio.sleep(.1)
         await set_(number=3, temp=85.); await say(t="stroll", id=3, on=True); t = time.time(); warm = False
         while time.time() - t < 8 and not warm: warm = C(3)["strolling"]; await asyncio.sleep(.05)
         check("서보 90°C 미만(85°C)에서는 산책함", warm and C(3)["stroll"], C(3)["motor_temp_c"])

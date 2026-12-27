@@ -15,10 +15,19 @@ from websockets.http11 import Response
 
 logging.getLogger("websockets").setLevel(logging.CRITICAL)  # 브라우저가 미리 열었다 닫는 연결은 오류가 아니다
 HERE = Path(__file__).resolve().parent
+# 윈도우 실행 파일(PyInstaller)로 묶였을 때: 화면과 소리는 묶음 안(RES), 로봇 주소 파일은 exe 옆(HOME)에 둔다.
+FROZEN = getattr(sys, "frozen", False)
+RES = Path(getattr(sys, "_MEIPASS", HERE)) if FROZEN else HERE
+HOME = Path(sys.executable).resolve().parent if FROZEN else HERE
+SOUNDS = RES / "sounds" if FROZEN else HERE.parent / "sounds"
 sys.path[:0] = [str(HERE.parent / "robot"), str(HERE.parent)]  # nod_quack.py는 학습 PC와 깃허브에서 위치가 다르다
 import nod_quack as nod
 
 PERIOD, HOLD_TTL, HEAD_SCALE = .04, .3, 2.5
+# 머리 내리기: 고개 모드의 목 스틱 값. 실제 로봇에서 +0.3은 고개를 들었다(2026-12-27). 작은 값(0.1)은 움직임이 보이지 않았다.
+HEAD_DOWN = .3
+# 대기의 고개 돌리기: 고개 모드의 오른쪽 스틱 가로축 값(+가 오른쪽이라고 가정, 실제 로봇 확인 전), 돌리는 시간, 바라보는 시간(초)
+HEAD_YAW, LOOK_MOVE, LOOK_HOLD = .4, .5, 1.
 MAX_SPEED, MAX_TURN = .20, 1.     # 이 화면에서 허용하는 최고 속도 (로봇 자체 한계는 0.3 m/s, 1.0 rad/s)
 # 회전은 속도 막대를 낮춰도 이 비율 아래로 줄이지 않는다. 실제 로봇은 0.3 rad/s 이하의 제자리 돌기를 받아도
 # 제자리걸음만 하고 몸이 돌지 않았다(2026-12-25). 순정 컨트롤러는 최대 1.0 rad/s로 돌린다.
@@ -30,13 +39,15 @@ STROLL_SPEED, STROLL_TURN = .12, .8          # 산책 걸음 속도(m/s), 제자
 STROLL_HOT = 90                              # 서보가 이 온도(°C) 이상이면 산책을 끈다 (90 미만에서만 산책)
 STROLL = {"s_forward": "산책: 앞으로", "s_back": "산책: 뒤로", "s_turn": "산책: 제자리 돌기",
           "s_pick": "산책: 물건 집기", "s_head": "산책: 머리 내리기", "s_quack": "산책: 꽥꽥"}
+# 대기 모드: 산책과 같은 규칙으로, 걷지 않고 제자리에서 아래 동작만 한다. 산책과 동시에 켤 수 없다.
+WAIT = {"w_quack": "대기: 꽥꽥", "w_left": "대기: 왼쪽 보기", "w_right": "대기: 오른쪽 보기", "w_spin": "대기: 좌우로 돌기"}
 # 기준 방향 맞추기: 제자리에서 돌다가 차이가 ALIGN_TOL도 안이면 멈추고, ALIGN_SETTLE초 뒤 다시 재서 확인한다.
 # 0.6 rad/s 아래로는 실제 로봇이 돌지 않았으므로 느린 회전도 0.6으로 한다.
 ALIGN_TOL, ALIGN_FAST, ALIGN_SLOW, ALIGN_SETTLE, ALIGN_TIME = 8., .8, .6, 1., 20.
 # 인사: 소리 파일을 로봇 웹 조종 프로그램의 /voice-message로 보낸다. 로봇이 스피커 앰프를 켜고 틀어 준다.
 # (SSH로 aplay를 직접 부르면 앰프가 꺼져 있어 소리가 안 났다, 2026-12-25)
-HELLO = HERE.parent / "sounds" / "guide_voice.mp3"   # 사용자가 올린 녹음. 로봇이 ffmpeg로 풀어서 튼다
-EXCUSE = HERE.parent / "sounds" / "rest_voice.mp3"   # 양해를 구하고 쉬겠다는 녹음
+HELLO = SOUNDS / "guide_voice.mp3"   # 사용자가 올린 녹음. 로봇이 ffmpeg로 풀어서 튼다
+EXCUSE = SOUNDS / "rest_voice.mp3"   # 양해를 구하고 쉬겠다는 녹음
 EXCUSE_TEXT = "잠시 쉬겠습니다. 양해 부탁드려요."      # 이 녹음을 틀 때 화면에 띄우는 글
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 ADDRESS = re.compile(r"[A-Za-z0-9.-]+(:\d{1,5})?")
@@ -59,6 +70,7 @@ class Robot:
         self.north = None
         # 산책: stroll=체크 여부, strolling=지금 하는 산책 동작, pending=산책 동작 뒤에 할 화면 명령
         self.stroll, self.strolling, self.pending, self.alert = False, None, None, ""
+        self.wait = False   # 대기: 산책과 둘 중 하나만 켜진다
         self.last_cmd, self.next_stroll, self.last_stroll = 0, 0, None
         self.banner, self.banner_until = "", 0   # 화면 위에 크게 띄울 글
         self.align_target = None   # 맞출 나침반 방향(도)
@@ -151,7 +163,7 @@ class Robot:
     def public(self):
         s = self.status
         return dict(heading=self.heading(), tilted=self.socket is not None and bool(s.get("imu_quat")) and self.yaw() is None,
-                    north_set=self.north is not None, banner=self.banner if time.monotonic() < self.banner_until else "", stroll=self.stroll, strolling=self.strolling is not None, alert=self.alert,
+                    north_set=self.north is not None, banner=self.banner if time.monotonic() < self.banner_until else "", stroll=self.stroll, wait=self.wait, strolling=self.strolling is not None, alert=self.alert,
                     number=self.number, name=self.name, host=self.host, connected=self.socket is not None, error=self.error,
                     message=self.message, busy=self.busy(), can_move=self.can_move(), working=self.job is not None,
                     owner=self.controls.get("human_owner"), latency=round(self.socket.latency * 1000) if self.socket else None,
@@ -186,10 +198,10 @@ class Robot:
     def start(self, name, delay, stroll=False):
         if self.job:
             # 산책 동작 중에 온 화면 명령은 버리지 않고, 그 동작이 끝난 뒤 실행한다.
-            if self.strolling and not stroll: self.pending, self.message = (name, delay), "산책 동작이 끝나면 실행"
+            if self.strolling and not stroll: self.pending, self.message = (name, delay), ("대기" if self.wait else "산책") + " 동작이 끝나면 실행"
             else: self.message = "앞 동작이 아직 안 끝남"
             return
-        self.want_until = 0; self.message = STROLL[name] if stroll else ""; self.strolling = name if stroll else None
+        self.want_until = 0; self.message = {**STROLL, **WAIT}[name] if stroll else ""; self.strolling = name if stroll else None
         self.job = asyncio.create_task(self.perform(name, delay))
 
     async def perform(self, name, delay):
@@ -198,7 +210,7 @@ class Robot:
             await asyncio.sleep(delay + .15)   # 걷던 중이면 중립 신호가 먼저 가도록 잠깐 둔다
             note = await getattr(self, "do_" + name)()
             self.message = "" if self.strolling else note or "완료"
-        except Refused as e: self.message = ("산책 " if self.strolling else "") + "안 됨: " + str(e)
+        except Refused as e: self.message = (("대기 " if self.strolling in WAIT else "산책 ") if self.strolling else "") + "안 됨: " + str(e)
         finally:
             if self.job is me:
                 self.overlay = {}; self.job = self.strolling = None
@@ -209,16 +221,17 @@ class Robot:
         """산책 모드. 체크돼 있고, 서 있고, 화면 조종이 잠시 없을 때만 무작위 동작을 하나씩 시작한다."""
         while True:
             await asyncio.sleep(.2)
-            if not self.stroll: continue
+            if not (self.stroll or self.wait): continue
             t = self.status.get("motor_temp_c")
             if t is not None and t >= STROLL_HOT:
                 # 산책만 끈다. 앉거나 힘을 풀지는 않는다(사용자 요청). 하던 산책 동작은 마친다.
-                self.stroll, self.alert = False, f"{round(t)}°C까지 올라 산책을 끔"
+                kind = "산책" if self.stroll else "대기"
+                self.stroll = self.wait = False; self.alert = f"{round(t)}°C까지 올라 {kind}을 끔"
                 continue
             now = time.monotonic()
             if (self.job or Robot.viewers == 0 or not self.can_move() or self.busy() or now - self.last_cmd < STROLL_IDLE
                     or now < self.next_stroll or self.controls.get("mode", "drive") != "drive"): continue
-            self.last_stroll = random.choice([n for n in STROLL if n != self.last_stroll])
+            self.last_stroll = random.choice([n for n in (STROLL if self.stroll else WAIT) if n != self.last_stroll])
             self.start(self.last_stroll, 0, stroll=True)
 
     def need_standing(self):
@@ -358,6 +371,24 @@ class Robot:
     async def do_s_back(self): await self.drive_for(-STROLL_SPEED, 0, 1.5)
     async def do_s_turn(self): await self.drive_for(0, random.choice((-1, 1)) * STROLL_TURN, 3.)
     async def do_s_quack(self): await self.mouth((0, .5), .9)
+    async def do_w_quack(self): await self.mouth((0, .5), .9)
+
+    async def look(self, side):
+        """대기: 몸은 그대로 두고 고개만 돌려(side -1 왼쪽, +1 오른쪽) LOOK_HOLD초 본 뒤 정면으로."""
+        self.need_standing(); await self.act("head_mode")
+        try:
+            began, total = time.monotonic(), 2 * LOOK_MOVE + LOOK_HOLD
+            while (t := time.monotonic() - began) < total:
+                bend = nod.smooth(t / LOOK_MOVE) if t < LOOK_MOVE + LOOK_HOLD else 1 - nod.smooth((t - LOOK_MOVE - LOOK_HOLD) / LOOK_MOVE)
+                self.overlay = dict(right_x=side * HEAD_YAW * bend); await asyncio.sleep(.02)
+            self.overlay = {}; await asyncio.sleep(.1)
+        finally:
+            self.overlay = {}
+            if self.socket: await asyncio.shield(self.act("drive_mode", 2))
+    async def do_w_left(self): await self.look(-1)
+    async def do_w_right(self): await self.look(1)
+    async def do_w_spin(self):   # 제자리에서 왼쪽으로 3초, 오른쪽으로 3초 (yaw는 왼쪽이 +)
+        await self.drive_for(0, STROLL_TURN, 3.); await self.drive_for(0, -STROLL_TURN, 3.)
 
     async def do_s_pick(self):
         self.need_standing(); await self.act("ground_pick"); await self.wait_skill()
@@ -368,7 +399,7 @@ class Robot:
             began, down, hold, up = time.monotonic(), nod.DOWN, 1.5, nod.UP
             while (t := time.monotonic() - began) < down + hold + up:
                 bend = nod.smooth(t / down) if t < down + hold else 1 - nod.smooth((t - down - hold) / up)
-                self.overlay = dict(right_y=nod.NECK * bend / HEAD_SCALE, left_y=-nod.HEAD * bend / HEAD_SCALE); await asyncio.sleep(.02)
+                self.overlay = dict(right_y=-HEAD_DOWN * bend); await asyncio.sleep(.02)
             self.overlay = {}; await asyncio.sleep(.1)
         finally:
             self.overlay = {}
@@ -379,9 +410,11 @@ COMMANDS = ("quack", "nod", "kick_left", "kick_right", "sit", "stand", "rest")
 
 
 async def main():
-    p = argparse.ArgumentParser(); p.add_argument("--robots", default=str(HERE / "robots.json")); p.add_argument("--port", type=int, default=8770)
+    p = argparse.ArgumentParser(); p.add_argument("--robots", default=str(HOME / "robots.json")); p.add_argument("--port", type=int, default=8770); p.add_argument("--no-browser", action="store_true")
     a = p.parse_args(); path = Path(a.robots)
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else [dict(name=f"{n}번", host="") for n in range(1, 8)]
+    # exe 옆에 robots.json이 없으면 exe에 함께 묶은 robots.json으로 시작한다(바꾸면 exe 옆에 저장).
+    start = path if path.exists() or not FROZEN else RES / "robots.json"
+    data = json.loads(start.read_text(encoding="utf-8")) if start.exists() else [dict(name=f"{n}번", host="") for n in range(1, 8)]
     robots = {n: Robot(n, d["name"], d["host"]) for n, d in enumerate(data[:7], 1)}
     for r in robots.values(): r.task = asyncio.create_task(r.run()); r.walker = asyncio.create_task(r.wander())
     leader = [None]   # 기준 오리 번호. 모든 화면이 같이 쓴다.
@@ -394,7 +427,7 @@ async def main():
         if request.path == "/ws":
             return None if origin and urlsplit(origin).netloc == host else connection.respond(HTTPStatus.FORBIDDEN, "forbidden\n")
         if request.path != "/": return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-        return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}), (HERE / "fleet.html").read_bytes())
+        return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}), (RES / "fleet.html").read_bytes())
 
     async def session(socket):
         holding = set(); Robot.viewers += 1
@@ -408,7 +441,7 @@ async def main():
                     m = json.loads(text); kind = m["t"]
                     chosen = [robots[i] for i in m.get("ids", []) if i in robots]
                     if kind == "stop":
-                        for r in robots.values(): r.stroll = False   # 전체 정지는 산책도 모두 끈다
+                        for r in robots.values(): r.stroll = r.wait = False   # 전체 정지는 산책과 대기도 모두 끈다
                         await asyncio.gather(*(r.stop() for r in robots.values()))
                     elif kind == "move":
                         v = [max(-1., min(1., float(k))) for k in m["v"]]; scale = max(0., min(1., float(m["speed"])))
@@ -428,9 +461,11 @@ async def main():
                             if r.heading() is None: r.message = "0° 기준을 먼저 맞추세요"; continue
                             r.align_target, r.last_cmd = target, time.monotonic(); r.start("align", 0)
                         L.message = f"기준 방향 {round(target)}°"
-                    elif kind == "stroll":
-                        r = robots[m["id"]]; r.stroll = bool(m["on"])
-                        if r.stroll: r.alert = ""; r.next_stroll = time.monotonic() + 1
+                    elif kind in ("stroll", "wait"):   # 산책과 대기는 둘 중 하나만 켠다
+                        r = robots[m["id"]]; on = bool(m["on"])
+                        if kind == "stroll": r.stroll = on; r.wait = r.wait and not on
+                        else: r.wait = on; r.stroll = r.stroll and not on
+                        if on: r.alert = ""; r.next_stroll = time.monotonic() + 1; r.last_stroll = None
                     elif kind == "north":
                         for r in chosen:
                             yaw = r.yaw()
@@ -439,7 +474,7 @@ async def main():
                     elif kind in ("hello", "excuse"):   # 인사와 양해는 기준 오리 한 마리만 한다
                         L = robots.get(leader[0])
                         if L: L.last_cmd = time.monotonic(); L.start(kind, 0)
-                    elif kind == "do" and m["name"] in COMMANDS:
+                    elif kind == "do" and (m["name"] in COMMANDS or m["name"] in STROLL):
                         for n, r in enumerate(chosen): r.last_cmd = time.monotonic(); r.start(m["name"], WAVE * n if m.get("wave") else 0)
                     elif kind == "edit":
                         r = robots[m["id"]]; name, host = str(m["name"]).strip()[:20], str(m["host"]).strip()
@@ -455,6 +490,20 @@ async def main():
             for r in holding: r.want_until = 0
     async with serve(session, "127.0.0.1", a.port, process_request=http, ping_interval=2, ping_timeout=4):
         print(f"통합 조종 화면 http://localhost:{a.port}  로봇 {len(robots)}대", flush=True)
+        if FROZEN: print("이 창을 닫거나 Ctrl+C를 누르면 꺼집니다. 로봇 주소는 화면의 \"설정\"에서 넣으세요.", flush=True)
+        if FROZEN and not a.no_browser:   # exe로 켰으면 조종 화면을 바로 띄운다. 이 창을 닫으면 프로그램이 꺼진다.
+            import webbrowser; webbrowser.open(f"http://localhost:{a.port}")
         await asyncio.Future()
 
-if __name__ == "__main__": asyncio.run(main())
+if __name__ == "__main__":
+    if FROZEN:   # 윈도우 콘솔에서 한글이 깨지지 않게
+        try: import ctypes; ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+        except Exception: pass
+        for f in (sys.stdout, sys.stderr):
+            try: f.reconfigure(encoding="utf-8")
+            except Exception: pass
+    try: asyncio.run(main())
+    except KeyboardInterrupt: pass
+    except OSError as e:   # 이미 켜져 있어 포트를 못 쓸 때 등: 창이 바로 닫히지 않게 알려 준다
+        print("시작하지 못함:", e)
+        if FROZEN: input("Enter를 누르면 닫힙니다.")

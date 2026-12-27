@@ -9,8 +9,11 @@ python -m pip install "websockets>=15,<16"
 | 할 일 | 명령 |
 |---|---|
 | 가짜 로봇 7대로 연습 | 터미널 두 개에서 `python fake_robots.py` 와 `python fleet.py --robots robots_fake.json` |
-| 실제 로봇 | `python fleet.py` 실행 후 화면의 "설정"에 로봇 주소 입력 (`robots.json`에 저장, 깃허브에는 올리지 않음) |
+| 실제 로봇 | `python fleet.py` 실행 후 화면의 "설정"에 로봇 주소 입력 (`robots.json`에 저장) |
+| 윈도우 exe 만들기 | `python -m pip install pyinstaller` 후 `python build_windows.py` → `release/DuckFleet_windows.zip` |
 | 자동 시험 (약 45초) | `python test_fleet.py` (다른 포트를 써서 켜 둔 화면에 영향 없음) |
+
+윈도우 exe(`release/DuckFleet_windows.zip`)는 파이썬 없이 켜진다. exe에는 화면, 인사/양해 소리, 만들 때의 `robots.json`이 들어 있고, 켜면 브라우저가 자동으로 열린다. 화면에서 주소를 바꾸면 exe 옆에 `robots.json`이 생기고 그 뒤로는 그것을 쓴다. 쓰는 법은 `사용법.txt`.
 
 끌 때는 터미널에서 Ctrl+C. 학습 PC에서는 `python` 대신 `../../wonderduck_rl/.venv/bin/python`을 쓴다.
 
