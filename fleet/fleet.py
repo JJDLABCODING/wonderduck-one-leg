@@ -4,7 +4,7 @@
 로봇마다 조종 통로(ws://주소:8081/control)에 하나씩 연결하고 초당 25번 신호를 보낸다.
 브라우저 신호가 0.3초 끊기면 이 프로그램이 멈추고, 이 프로그램이 끊기면 로봇이 0.15초 뒤 스스로 멈춘다.
 """
-import argparse, asyncio, json, logging, math, random, re, sys, time, urllib.error, urllib.request
+import argparse, asyncio, errno, json, logging, math, random, re, sys, time, urllib.error, urllib.request
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,6 +24,7 @@ sys.path[:0] = [str(HERE.parent / "robot"), str(HERE.parent)]  # nod_quack.py는
 import nod_quack as nod
 
 PERIOD, HOLD_TTL, HEAD_SCALE = .04, .3, 2.5
+PORT_TRIES = 10   # 조종 화면 포트가 사용 중이면 다음 포트를 이만큼까지 시도
 # 머리 내리기: 고개 모드의 목 스틱 값. 실제 로봇에서 +0.3은 고개를 들었다(2026-12-27). 작은 값(0.1)은 움직임이 보이지 않았다.
 HEAD_DOWN = .3
 # 대기의 고개 돌리기: 고개 모드의 오른쪽 스틱 가로축 값(+가 오른쪽이라고 가정, 실제 로봇 확인 전), 돌리는 시간, 바라보는 시간(초)
@@ -488,7 +489,15 @@ async def main():
         finally:
             t.cancel(); Robot.viewers -= 1
             for r in holding: r.want_until = 0
-    async with serve(session, "127.0.0.1", a.port, process_request=http, ping_interval=2, ping_timeout=4):
+    # 포트가 이미 쓰이고 있으면 다음 포트로: --port부터 PORT_TRIES개(기본 8770~8779)를 차례로 시도한다.
+    wanted = a.port
+    for a.port in range(wanted, wanted + PORT_TRIES):
+        try: server = await serve(session, "127.0.0.1", a.port, process_request=http, ping_interval=2, ping_timeout=4); break
+        except OSError as e:
+            if e.errno not in (errno.EADDRINUSE, 10048): raise
+    else: raise OSError(f"{wanted}~{wanted + PORT_TRIES - 1}번 포트가 모두 사용 중")
+    async with server:
+        if a.port != wanted: print(f"{wanted}번 포트가 사용 중이라 {a.port}번으로 켰습니다. 다른 조종 프로그램이 이미 켜져 있다면 로봇 조종이 겹칠 수 있습니다.", flush=True)
         print(f"통합 조종 화면 http://localhost:{a.port}  로봇 {len(robots)}대", flush=True)
         if FROZEN: print("이 창을 닫거나 Ctrl+C를 누르면 꺼집니다. 로봇 주소는 화면의 \"설정\"에서 넣으세요.", flush=True)
         if FROZEN and not a.no_browser:   # exe로 켰으면 조종 화면을 바로 띄운다. 이 창을 닫으면 프로그램이 꺼진다.
