@@ -411,15 +411,22 @@ COMMANDS = ("quack", "nod", "kick_left", "kick_right", "sit", "stand", "rest")
 
 
 async def main():
-    p = argparse.ArgumentParser(); p.add_argument("--robots", default=str(HOME / "robots.json")); p.add_argument("--port", type=int, default=8770); p.add_argument("--no-browser", action="store_true")
+    p = argparse.ArgumentParser(); p.add_argument("--robots", default=str(HOME / "robots.json")); p.add_argument("--port", type=int, help="robots.json의 port보다 우선 (없으면 8770)"); p.add_argument("--no-browser", action="store_true")
     a = p.parse_args(); path = Path(a.robots)
     # exe 옆에 robots.json이 없으면 exe에 함께 묶은 robots.json으로 시작한다(바꾸면 exe 옆에 저장).
     start = path if path.exists() or not FROZEN else RES / "robots.json"
-    data = json.loads(start.read_text(encoding="utf-8")) if start.exists() else [dict(name=f"{n}번", host="") for n in range(1, 8)]
+    # utf-8-sig: 메모장이 붙이는 BOM도 읽는다
+    data = json.loads(start.read_text(encoding="utf-8-sig")) if start.exists() else [dict(name=f"{n}번", host="") for n in range(1, 8)]
+    # robots.json: {"port": 조종 화면 포트, "robots": [...]}. 예전 형식(로봇 목록만)도 읽는다.
+    if isinstance(data, dict): port, data = data.get("port", 8770), data.get("robots", [])
+    else: port = 8770
+    if a.port is None: a.port = int(port)
     robots = {n: Robot(n, d["name"], d["host"]) for n, d in enumerate(data[:7], 1)}
     for r in robots.values(): r.task = asyncio.create_task(r.run()); r.walker = asyncio.create_task(r.wander())
     leader = [None]   # 기준 오리 번호. 모든 화면이 같이 쓴다.
-    save = lambda: path.write_text(json.dumps([dict(name=r.name, host=r.host) for r in robots.values()], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    def save():   # 포트는 json에 적힌 값(시작 포트)을 그대로 둔다. 사용 중이라 바꿔 켠 포트는 적지 않는다.
+        rows = ",\n".join("    " + json.dumps(dict(name=r.name, host=r.host), ensure_ascii=False) for r in robots.values())
+        path.write_text(f'{{\n  "port": {port},\n  "robots": [\n{rows}\n  ]\n}}\n', encoding="utf-8")
 
     def http(connection, request):
         # 다른 웹사이트가 몰래 로봇을 움직이지 못하게, 이 화면에서 온 연결만 받는다.
@@ -513,6 +520,8 @@ if __name__ == "__main__":
             except Exception: pass
     try: asyncio.run(main())
     except KeyboardInterrupt: pass
-    except OSError as e:   # 이미 켜져 있어 포트를 못 쓸 때 등: 창이 바로 닫히지 않게 알려 준다
-        print("시작하지 못함:", e)
-        if FROZEN: input("Enter를 누르면 닫힙니다.")
+    except (OSError, ValueError) as e:   # 포트를 못 쓰거나 robots.json이 잘못됐을 때: 창이 바로 닫히지 않게 알려 준다
+        print("시작하지 못함:", ("robots.json 형식이 잘못됨: " if isinstance(e, ValueError) else "") + str(e))
+        if FROZEN:
+            try: input("Enter를 누르면 닫힙니다.")
+            except EOFError: pass

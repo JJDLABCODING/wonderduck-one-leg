@@ -9,7 +9,7 @@ python -m pip install "websockets>=15,<16"
 | 할 일 | 명령 |
 |---|---|
 | 가짜 로봇 7대로 연습 | 터미널 두 개에서 `python fake_robots.py` 와 `python fleet.py --robots robots_fake.json` |
-| 실제 로봇 | `python fleet.py` 실행 후 화면의 "설정"에 로봇 주소 입력 (`robots.json`에 저장) |
+| 실제 로봇 | `python fleet.py` 실행 후 화면의 "설정"에 로봇 주소 입력 (`robots.json`에 저장. `"port"`는 조종 화면 포트, 사용 중이면 다음 9개 중 빈 포트) |
 | 윈도우 exe 만들기 | `python -m pip install pyinstaller` 후 `python build_windows.py` → `release/DuckFleet_windows.zip` |
 | 자동 시험 (약 45초) | `python test_fleet.py` (다른 포트를 써서 켜 둔 화면에 영향 없음) |
 
