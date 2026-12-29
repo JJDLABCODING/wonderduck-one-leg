@@ -52,7 +52,8 @@ STUDIO_SAYS = {"该自定义模型未登记在模型管理中": "설치 프로�
                "停用策略后才能删除自定义模型": "먼저 쉬기를 눌러 힘을 푸세요", "模型已变化": "그사이 모델이 바뀜. 새로 고침 뒤 다시 하세요",
                "已有模型更新正在进行": "다른 모델 작업이 진행 중", "另一项模型更新正在进行": "다른 모델 작업이 진행 중",
                "舵机维护或标定正在进行": "서보 점검이나 보정이 진행 중", "当前控制服务不支持自定义模型": "이 로봇 버전은 추가 모델을 지원하지 않음",
-               "请重启服务后再操作": "앞의 모델 작업 결과를 알 수 없음. 로봇을 다시 켠 뒤 하세요"}
+               "请重启服务后再操作": "앞의 모델 작업 결과를 알 수 없음. 로봇을 다시 켠 뒤 하세요",
+               "请求大小无效": "요청 크기가 잘못됨"}
 
 
 class Studio:
@@ -86,9 +87,28 @@ class Studio:
                 for x in m["models"] if x.get("loaded") and x["id"].startswith("custom_")]
 
     def insert(self, name, data):
+        """새 Studio: 파일을 대기 목록에 올리고(stage) 바로 적용(apply-pending)한다. 옛 Studio(stage가 없음)는 import 한 번."""
         self.open(); digest = hashlib.sha256(data).hexdigest()
-        return self.ask(f"/api/models/import?slot={custom_id(name)}&name={quote(name, safe='')}", data, "application/octet-stream", 180,
-                        **{"X-Model-SHA256": digest})
+        try: staged = self.ask(f"/api/models/stage?slot=custom&name={quote(name, safe='')}", data, "application/octet-stream", 180)
+        except Refused as e:
+            if "(404)" not in str(e) and "(405)" not in str(e): raise
+            return self.ask(f"/api/models/import?slot={custom_id(name)}&name={quote(name, safe='')}", data, "application/octet-stream", 180,
+                            **{"X-Model-SHA256": digest})
+        slot = (staged.get("model") or {}).get("id")
+        if staged.get("status") != "staged" or not re.fullmatch(r"custom_[0-9a-f]{32}", str(slot)): raise Refused("로봇의 Studio가 이상한 답을 줌. 목록을 새로 고쳐 확인하세요")
+        # 대기 목록에 적힌 sha256으로 적용을 부탁한다(그사이 다른 파일로 바뀌었으면 Studio가 거절한다)
+        pending = self.ask("/api/models").get("pending")
+        sha = next((p.get("sha256") for p in pending if isinstance(p, dict) and p.get("id") == slot), None) if isinstance(pending, list) else None
+        try:
+            done = self.ask("/api/models/apply-pending", json.dumps(dict(pending={slot: sha or digest})).encode(), timeout=180)
+            item = next((i for i in done.get("items") or [] if i.get("id") == slot), None)
+            if not item: raise Refused("로봇의 Studio가 적용 결과를 주지 않음. 목록을 새로 고쳐 확인하세요")
+            if item.get("status") == "failed": raise Refused("적용 실패: " + str(item.get("error") or item.get("message") or "이유 없음"))
+        except Refused:
+            try: self.ask("/api/models/discard-pending", json.dumps(dict(slot=slot, sha256=sha or digest)).encode())   # 대기 목록에 남기지 않는다
+            except Refused: pass
+            raise
+        return done
 
     def delete(self, slot, sha256):
         self.open(); self.ask("/api/models/delete", json.dumps(dict(slot=slot, sha256=sha256)).encode(), timeout=180)
@@ -106,6 +126,7 @@ class Duck(fleet.Robot):
         super().__init__(1, "오리", settings["host"])
         self.settings, self.head_on, self.look, self.look_until = settings, False, (0., 0.), 0
         self.models, self.models_note, self.working_on, self.trick, self.read_error = [], "", "", None, None
+        self.paused = False   # 화면에서 "연결 끊기"를 눌렀음
 
     def studio(self):
         if not self.host: raise Refused("로봇 주소를 먼저 넣으세요")
@@ -152,9 +173,11 @@ class Duck(fleet.Robot):
         return LABELS.get(key) or (key if key and not key.startswith("custom_") else f"이름 모름 ({slot[7:13]})", "", False)
 
     def tricks(self):
-        """드롭박스에 나올 동작: 로봇이 지금 불러 둔 것 가운데 이 통로로 실행할 수 있는 것(custom_...)."""
-        return [dict(id=s, name=n, note=note, risky=risky) for s in self.status.get("skills") or [] if s.startswith("custom_")
-                for n, note, risky in [self.label(s)]]
+        """드롭박스에 나올 동작(custom_...): Studio에 불러 둔 모델과 조종 통로의 skills를 합친다.
+        실제 로봇(robotd 0.1.6)은 Studio로 넣은 모델을 조종 통로의 skills에 적지 않으므로 skills만 보면 비어 있다."""
+        if not self.socket: return []
+        slots = dict.fromkeys([m["id"] for m in self.models] + [s for s in self.status.get("skills") or [] if s.startswith("custom_")])
+        return [dict(id=s, name=n, note=note, risky=risky) for s in slots for n, note, risky in [self.label(s)]]
 
     async def refresh(self):
         """이름 목록을 다시 읽는다. 성공하면 앞서 읽기에 실패했다는 글만 지운다(넣기 결과 글은 둔다)."""
@@ -194,7 +217,7 @@ class Duck(fleet.Robot):
 
     def public(self):
         return dict(super().public(), head_on=self.head_on, tricks=self.tricks(), models_note=self.models_note, working_on=self.working_on,
-                    models=[dict(id=m["id"], file=m["file"], name=self.label(m["id"])[0]) for m in self.models],
+                    models=[dict(id=m["id"], file=m["file"], name=self.label(m["id"])[0]) for m in self.models], paused=self.paused,
                     head_ready=self.controls.get("mode") == "head")
 
 
@@ -259,14 +282,23 @@ async def main():
         elif kind == "ready" and m["name"] in READY: later(duck.insert(m["name"] + ".onnx", (RES / "models" / (m["name"] + ".onnx")).read_bytes()))
         elif kind == "remove": later(duck.remove(str(m["id"])))
         elif kind == "refresh": later(duck.refresh())
+        elif kind == "link":
+            if duck.working_on: duck.message = "모델 작업이 끝난 뒤 하세요"; return
+            if not m["on"] and not duck.paused:
+                # 걷던 것을 멈추게 한 뒤 끊는다. 로봇은 그 자리에서 서 있거나 앉아 있는 그대로 둔다.
+                duck.head_on = False; await duck.stop()
+                duck.task.cancel(); await asyncio.gather(duck.task, return_exceptions=True)
+                duck.paused, duck.error, duck.message = True, "연결 끊음", "연결을 끊었습니다"
+            elif m["on"] and duck.paused and duck.host:
+                duck.paused, duck.message = False, ""; duck.task = asyncio.create_task(duck.run())
         elif kind == "host":
             host = str(m["host"]).strip()
             if host and not fleet.ADDRESS.fullmatch(host): duck.message = "주소 형식이 잘못됨"; return
             if duck.working_on: duck.message = "모델 작업이 끝난 뒤 바꾸세요"; return
             settings["host"] = host; path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            if host != duck.host:
+            if host != duck.host or duck.paused:
                 duck.task.cancel(); await asyncio.gather(duck.task, return_exceptions=True)
-                duck.host, duck.models, duck.models_note, duck.message, duck.head_on = host, [], "", "", False
+                duck.host, duck.models, duck.models_note, duck.message, duck.head_on, duck.paused = host, [], "", "", False, False
                 duck.task = asyncio.create_task(duck.run())
 
     async def screen(socket):

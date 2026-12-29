@@ -60,7 +60,7 @@ dialog{max-width:420px;border:1px solid var(--line);border-radius:8px;background
 <p class="note" id="modelnote" role="status"></p><hr><h2>바로 넣을 수 있는 모델</h2><div class="rows" id="ready"></div>
 <hr><h2>내 모델 파일 넣기</h2><input type="file" id="file" accept=".onnx" hidden><button class="act primary" id="pick">.onnx 파일 고르기</button>
 <p class="dim">로봇을 "쉬기"로 앉혀 힘을 푼 뒤에만 넣고 뺄 수 있습니다. 넣은 모델은 로봇을 껐다 켜도 남습니다. 여기서 넣은 모델은 항상 3초 동안, 걷기 명령 없이 실행되므로 3초 안에 스스로 선 자세로 끝나는 모델이어야 합니다.</p></section>
-<section class="panel" id="p-setup" aria-label="설정" hidden><h2>로봇 주소</h2><form id="hostform" class="rows"><label class="field">같은 와이파이에 있는 로봇의 주소 (예: 192.168.0.21)<input type="text" id="host" autocomplete="off" spellcheck="false"></label><button class="act primary">저장하고 연결</button></form>
+<section class="panel" id="p-setup" aria-label="설정" hidden><h2>로봇 주소</h2><form id="hostform" class="rows"><label class="field">같은 와이파이에 있는 로봇의 주소 (예: 192.168.0.21)<input type="text" id="host" autocomplete="off" spellcheck="false"></label><button class="act primary">저장하고 연결</button><button type="button" class="act" id="unlink">연결 끊기</button></form>
 <hr><h2>자판</h2><p class="dim">W 앞으로, S 뒤로, A 왼쪽 걸음, D 오른쪽 걸음, Q 왼쪽 돌기, E 오른쪽 돌기, 스페이스 정지</p>
 <p class="dim">여러 대용 프로그램이나 게임패드, WonderDuck Studio의 조종 화면과 동시에 쓰면 먼저 잡은 쪽만 조종됩니다.</p></section></div>
 <div class="safety"><button class="act stop" id="stop">정지 (스페이스)</button><button class="act" data-do="stand">일어서기</button><button class="act" data-do="sit">앉기</button><button class="act" data-do="rest" title="앉은 뒤 관절 힘을 풉니다">쉬기</button><button class="act relax" id="relax" title="0.5초 누르면 바로 힘이 풀립니다. 서 있으면 주저앉습니다"><span>긴급 힘 풀기 (길게)</span></button></div></div>
@@ -75,7 +75,8 @@ const joint={right_knee:'오른쪽 무릎',left_knee:'왼쪽 무릎'};
 function stateOf(r){return !r.connected?[r.error||'연결 중','bad']:r.fallen?['넘어짐','bad']:r.owner==='gamepad'?['게임패드가 조종 중','warn']:r.busy?['다른 화면이 조종 중','warn']:r.rest_phase==='resting'?['쉬러 가는 중','']:r.motion_enabled===false?['쉬는 중 (힘 풀림)','']:r.active_skill||r.working?['동작 중','ok']:r.sitting?['앉아 있음','']:r.can_move?[(r.current_velocity||[]).some(v=>Math.abs(v)>.01)?'걷는 중':'서 있음','ok']:['준비 안 됨','warn']}
 function draw(m){
  const r=duck,[s,k]=stateOf(r),stand=r.can_move&&!r.working,b=r.battery_volts,t=r.motor_temp_c;put($('#state'),s);$('#state').className=k;
- $('#link').innerHTML=`<i class="dot${r.connected?' on':''}"></i>`;$('#link').append(r.connected?`연결됨 ${r.latency??''}ms`:r.host?'연결 안 됨':'주소 없음');
+ $('#link').innerHTML=`<i class="dot${r.connected?' on':''}"></i>`;$('#link').append(r.connected?`연결됨 ${r.latency??''}ms`:r.paused?'연결 끊음':r.host?'연결 안 됨':'주소 없음');
+ put($('#unlink'),r.paused?'다시 연결':'연결 끊기');$('#unlink').disabled=!r.host||!!r.working_on;
  put($('#battery'),b==null?'':`배터리 ${b.toFixed(1)}V ${Math.round(r.battery_percent??0)}%`);$('#battery').className=b<7.2?'bad':'';
  put($('#temp'),t==null?'':`${joint[r.motor_name]||r.motor_name||'서보'} ${Math.round(t)}°C`);$('#temp').className=t>=m.hot?'bad':t>=55?'warn':'';
  const note=$('#message'),text=t>=m.hot&&r.motion_enabled?`${Math.round(t)}°C로 뜨겁습니다. 쉬기를 누르세요`:r.message==='완료'?'':r.message;put(note,text||'');note.hidden=!text;note.className=/안 됨|뜨겁/.test(text)?'bad':'';
@@ -118,6 +119,7 @@ all('[data-do]').forEach(b=>b.onclick=()=>{release();send({t:'do',name:b.dataset
 $('#refresh').onclick=()=>send({t:'refresh'});$('#pick').onclick=()=>$('#file').click();
 $('#file').onchange=async()=>{const f=$('#file').files[0];$('#file').value='';if(!f)return;if(!await ask(`${f.name} 넣기`,'직접 학습시켰거나 믿을 수 있는 곳에서 받은 모델만 넣으세요. 같은 이름의 모델이 있으면 바뀝니다.','넣기'))return;const d=await f.arrayBuffer();if(send({t:'file',name:f.name}))ws.send(d)};
 $('#hostform').onsubmit=e=>{e.preventDefault();send({t:'host',host:$('#host').value});$('#host').blur()};
+$('#unlink').onclick=()=>send({t:'link',on:!!duck.paused});
 {const set=t=>{document.documentElement.dataset.theme=t;$('#theme').textContent=t==='dark'?'밝게':'어둡게';try{localStorage.theme=t}catch{}};set((()=>{try{return localStorage.theme}catch{}})()==='light'?'light':'dark');$('#theme').onclick=()=>set(document.documentElement.dataset.theme==='dark'?'light':'dark')}
 // 카메라: 로봇의 WebRTC 영상. 신호는 조종 프로그램이 중계하고 영상은 로봇에서 바로 온다.
 const video=$('#video');let cam=null,camOn=true,wait=1000,retry=0;

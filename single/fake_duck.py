@@ -16,12 +16,11 @@ slot_of = lambda name: "custom_" + hashlib.sha256(name.encode()).hexdigest()[:32
 
 class OneRobot(fake.Robot):
     models = {}   # 번호 -> (파일 이름, sha256)
-    def status(self):
-        s = super().status(); s["skills"] = [*s["skills"], *self.models]; return s
+    # 실제 로봇(robotd 0.1.6)처럼 Studio로 넣은 모델은 조종 통로의 skills에 적지 않는다. 실행(custom_model)은 된다.
 
 
 def studio(robot, port):
-    token = uuid.uuid4().hex
+    token = uuid.uuid4().hex; pending = {}   # 번호 -> (파일 이름, sha256, 내용)
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def say(self, code, data):
@@ -33,16 +32,28 @@ def studio(robot, port):
         def do_GET(self):
             if self.path == "/api/info": return self.say(200, dict(token=token, studio=True))
             if self.path == "/api/models" and self.allowed():
-                self.say(200, dict(enabled=True, supports_custom_models=True, pending={}, models=[dict(id="walk", name="walk", original_name="velocity.onnx", sha256="0" * 64, loaded=True)]
+                self.say(200, dict(enabled=True, supports_custom_models=True, pending=[dict(id=k, name=n, sha256=d) for k, (n, d, _) in pending.items()], models=[dict(id="walk", name="walk", original_name="velocity.onnx", sha256="0" * 64, loaded=True)]
                     + [dict(id=k, name=n, original_name=n, sha256=d, loaded=True, deletable=True) for k, (n, d) in robot.models.items()]))
         def do_POST(self):
             data = self.rfile.read(int(self.headers["Content-Length"])); u = urllib.parse.urlsplit(self.path); q = dict(urllib.parse.parse_qsl(u.query))
             if not self.allowed(): return
             if robot.enabled: return self.say(400, dict(error="策略仍在运行或休息动作尚未结束"))
-            if u.path == "/api/models/import":
-                digest = hashlib.sha256(data).hexdigest()
-                if q["slot"] != slot_of(q["name"]) or self.headers.get("X-Model-SHA256") != digest or self.headers["Content-Type"] != "application/octet-stream": return self.say(400, dict(error="模型选项无效"))
-                time.sleep(.5); robot.models[q["slot"]] = (q["name"], digest); fake.CUSTOM.add(q["slot"]); self.say(200, dict(status="applied"))
+            # 2026-12 Studio: import는 없어지고(실제 로봇은 400 请求大小无效) stage -> apply-pending 두 단계가 되었다
+            if u.path == "/api/models/import": return self.say(400, dict(error="请求大小无效"))
+            if u.path == "/api/models/stage":
+                if q.get("slot") != "custom" or not q.get("name") or self.headers["Content-Type"] != "application/octet-stream": return self.say(400, dict(error="模型选项无效"))
+                k = slot_of(q["name"]); pending[k] = (q["name"], hashlib.sha256(data).hexdigest(), data)
+                self.say(200, dict(status="staged", model=dict(id=k)))
+            elif u.path == "/api/models/apply-pending":
+                items = []
+                for k, sha in json.loads(data)["pending"].items():
+                    if k not in pending or pending[k][1] != sha: items.append(dict(id=k, status="failed", error="模型已变化")); continue
+                    n, d, _ = pending.pop(k); time.sleep(.5); robot.models[k] = (n, d); fake.CUSTOM.add(k); items.append(dict(id=k, status="applied"))
+                self.say(200, dict(items=items, policy_restarted=False))
+            elif u.path == "/api/models/discard-pending":
+                m = json.loads(data)
+                if pending.get(m["slot"], ("", ""))[1] != m["sha256"]: return self.say(400, dict(error="模型已变化"))
+                del pending[m["slot"]]; self.say(200, dict(status="discarded", id=m["slot"]))
             elif u.path == "/api/models/delete":
                 m = json.loads(data)
                 if robot.models.get(m["slot"], ("", ""))[1] != m["sha256"]: return self.say(400, dict(error="模型已变化，请刷新后重试"))

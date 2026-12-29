@@ -2,3 +2,4 @@ __pycache__/
 fleet/build/
 single/build/
 single/duck.json
+release/DuckControl_windows/

@@ -65,6 +65,9 @@ async def main():
         http(dict(temp=80.)); await until(lambda: D()["motor_temp_c"] >= 79); await say(t="trick", id=ids["앞구르기"]); check("70도 이상이면 거절", await until(lambda: "뜨거움" in D()["message"]) and F()["skill"] is None)
         http(dict(temp=35.)); await until(lambda: not D()["working"]); await say(t="trick", id=ids["내 동작"]); await asyncio.sleep(1); await say(t="relax"); check("동작 중 긴급 힘 풀기", await until(lambda: not F()["enabled"], 1.5), D()["message"])
         await asyncio.sleep(3); await say(t="remove", id=ids["내 동작"]); check("모델 빼기", await until(lambda: len(D()["tricks"]) == 2 and not D()["working_on"]), D()["models_note"])
+        await say(t="link", on=False); check("연결 끊기", await until(lambda: D()["paused"] and not D()["connected"] and not D()["tricks"]) and "끊음" in D()["error"], D()["error"])
+        await asyncio.sleep(1.5); check("끊은 뒤에는 다시 붙지 않음", not D()["connected"])
+        await say(t="link", on=True); check("다시 연결", await until(lambda: D()["connected"] and not D()["paused"] and len(D()["tricks"]) == 2))
         print("거절된 신호:", [x for x in F()["log"] if x[1].startswith("BAD")]); ps[0].kill(); check("로봇이 꺼지면 알려 줌", await until(lambda: not D()["connected"] and not D()["tricks"], 6), D()["error"])
         task.cancel()
     finally:
