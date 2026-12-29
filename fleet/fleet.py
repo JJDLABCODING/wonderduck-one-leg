@@ -4,7 +4,7 @@
 로봇마다 조종 통로(ws://주소:8081/control)에 하나씩 연결하고 초당 25번 신호를 보낸다.
 브라우저 신호가 0.3초 끊기면 이 프로그램이 멈추고, 이 프로그램이 끊기면 로봇이 0.15초 뒤 스스로 멈춘다.
 """
-import argparse, asyncio, errno, json, logging, math, random, re, sys, time, urllib.error, urllib.request
+import argparse, asyncio, errno, functools, hashlib, json, logging, math, random, re, sys, time, urllib.error, urllib.request
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -50,14 +50,32 @@ ALIGN_TOL, ALIGN_FAST, ALIGN_SLOW, ALIGN_SETTLE, ALIGN_TIME = 8., .8, .6, 1., 20
 HELLO = SOUNDS / "guide_voice.mp3"   # 사용자가 올린 녹음. 로봇이 ffmpeg로 풀어서 튼다
 EXCUSE = SOUNDS / "rest_voice.mp3"   # 양해를 구하고 쉬겠다는 녹음
 EXCUSE_TEXT = "잠시 쉬겠습니다. 양해 부탁드려요."      # 이 녹음을 틀 때 화면에 띄우는 글
+# 커스텀 동작: Studio의 사용자 모델로 올린 .onnx를 실행한다. 로봇은 모델을 파일 이름으로 만든 번호(custom_...)로 구분한다.
+CUSTOM = 5
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 ADDRESS = re.compile(r"[A-Za-z0-9.-]+(:\d{1,5})?")
 REASONS = {"控制权已被其他设备占用": "게임패드나 Studio가 조종 중", "请等待连接并松开所有控制后重新操作": "로봇이 아직 준비 안 됨",
            "机器人正在执行动作或尚未准备好": "다른 동작 중이거나 준비 안 됨", "机器人正在休息，请等待休息完成": "쉬는 자세로 가는 중",
-           "the policy is not driving": "힘이 풀린 상태", "a skill is already running": "다른 동작 중"}
+           "the policy is not driving": "힘이 풀린 상태", "stand up before starting this skill": "서 있는 상태가 아님", "自定义模型无效": "모델 번호가 잘못됨", "a skill is already running": "다른 동작 중"}
 
 
 class Refused(Exception): pass
+
+
+def custom_id(file):
+    """Studio가 사용자 모델에 붙이는 번호와 같은 계산(wonderduck_studio의 model_management.py)."""
+    return "custom_" + hashlib.sha256(file.encode("utf-8")).hexdigest()[:32]
+
+
+def custom_slots(rows):
+    """화면이나 robots.json에서 온 커스텀 동작 목록을 확인해 항상 CUSTOM칸으로 만든다. 잘못된 파일 이름은 ValueError."""
+    slots = []
+    for row in (list(rows or []) + [{}] * CUSTOM)[:CUSTOM]:
+        name, file = str(row.get("name") or "").strip()[:20], str(row.get("file") or "").strip()
+        if file and (not file.lower().endswith(".onnx") or re.search(r'[/\\\x00-\x1f]', file) or len(file.encode("utf-8")) > 255):
+            raise ValueError(f"커스텀 동작의 파일 이름이 잘못됨: {file}")
+        slots.append(dict(name=name, file=file))
+    return slots
 
 
 class Robot:
@@ -69,6 +87,7 @@ class Robot:
         # 0° 기준일 때의 yaw. 로봇에 지자기 센서가 없어 yaw의 0은 켤 때마다 임의로 정해진다.
         # 그래서 연결이 끊기면(로봇을 다시 켰을 수 있음) 기준을 지운다.
         self.north = None
+        self.custom_request = None   # 답을 기다리는 커스텀 명령의 번호
         # 산책: stroll=체크 여부, strolling=지금 하는 산책 동작, pending=산책 동작 뒤에 할 화면 명령
         self.stroll, self.strolling, self.pending, self.alert = False, None, None, ""
         self.wait = False   # 대기: 산책과 둘 중 하나만 켜진다
@@ -76,6 +95,7 @@ class Robot:
         self.banner, self.banner_until = "", 0   # 화면 위에 크게 띄울 글
         self.align_target = None   # 맞출 나침반 방향(도)
 
+    custom = custom_slots([])   # 커스텀 단추 1~5의 이름과 모델 파일 이름. 모든 로봇이 같이 쓴다.
     viewers = 0   # 열려 있는 화면 수. 화면이 하나도 없으면 아무도 안 보고 있으니 산책하지 않는다.
 
     # ---- 연결 ----
@@ -104,7 +124,10 @@ class Robot:
     def receive(self, m):
         if m.get("controls"): self.controls = m["controls"]
         if m["type"] == "status": self.status, self.status_at = m["status"], time.monotonic()
-        f = self.replies.pop(m.get("request_id"), None)
+        key = m.get("request_id")
+        # 형식을 모르는 명령은 번호 없이 거절이 온다(커스텀 동작이 없는 옛 버전). 기다리던 커스텀 명령의 답으로 본다.
+        if m["type"] == "error" and key is None and str(m.get("message", "")).startswith("invalid control message"): key = self.custom_request
+        f = self.replies.pop(key, None)
         if f and not f.done(): f.set_result(m)
 
     async def pulse(self, socket):
@@ -172,11 +195,12 @@ class Robot:
                                              "active_skill", "motion_enabled", "rest_phase", "current_velocity")})
 
     # ---- 명령 ----
-    async def act(self, name, timeout=5):
+    async def act(self, name, timeout=5, **extra):
         if not self.socket: raise Refused("연결 안 됨")
         self.request += 1; i = self.request; f = self.replies[i] = asyncio.get_running_loop().create_future()
+        if name == "custom_model": self.custom_request = i
         try:
-            await self.socket.send(json.dumps(dict(type="action", name=name, request_id=i)))
+            await self.socket.send(json.dumps(dict(type="action", name=name, request_id=i, **extra)))
             m = await asyncio.wait_for(f, timeout)
         except asyncio.TimeoutError: raise Refused("응답 없음")
         except Refused: raise
@@ -185,6 +209,8 @@ class Robot:
         finally: self.replies.pop(i, None)
         if m["type"] == "error" or m.get("accepted") is False:
             why = m.get("reason") or m.get("message") or "거절"
+            if why.startswith("no skill named"): why = "로봇에 이 모델이 없음 (Studio에서 올렸는지, 파일 이름이 같은지 확인)"
+            elif name == "custom_model" and why.startswith("invalid control message"): why = "이 로봇 버전은 커스텀 동작을 지원하지 않음"
             raise Refused(REASONS.get(why, why))
         return m
 
@@ -262,6 +288,13 @@ class Robot:
         self.need_standing(); await self.act(name)
     async def do_kick_left(self): await self.skill("kick_left")
     async def do_kick_right(self): await self.skill("kick_right")
+
+    async def do_custom(self, slot):
+        entry = self.custom[slot]; name = entry["name"] or f"커스텀 {slot + 1}"
+        if not entry["file"]: raise Refused(f"커스텀 {slot + 1}번이 비어 있음")
+        self.need_standing(); self.message = f"{name} 실행 중"
+        await self.act("custom_model", model_id=custom_id(entry["file"])); await self.wait_skill()
+        return f"{name} 끝남"
 
     async def do_sit(self):
         # 로봇의 명령은 앉기/서기 "전환"이다. 상태를 확실히 알 때만 보낸다.
@@ -407,7 +440,8 @@ class Robot:
             if self.socket: await asyncio.shield(self.act("drive_mode", 2))
 
 
-COMMANDS = ("quack", "nod", "kick_left", "kick_right", "sit", "stand", "rest")
+for _k in range(CUSTOM): setattr(Robot, f"do_custom_{_k + 1}", functools.partialmethod(Robot.do_custom, _k))
+COMMANDS = ("quack", "nod", "kick_left", "kick_right", "sit", "stand", "rest", *(f"custom_{k + 1}" for k in range(CUSTOM)))
 
 
 async def main():
@@ -418,6 +452,7 @@ async def main():
     # utf-8-sig: 메모장이 붙이는 BOM도 읽는다
     data = json.loads(start.read_text(encoding="utf-8-sig")) if start.exists() else [dict(name=f"{n}번", host="") for n in range(1, 8)]
     # robots.json: {"port": 조종 화면 포트, "robots": [...]}. 예전 형식(로봇 목록만)도 읽는다.
+    if isinstance(data, dict): Robot.custom = custom_slots(data.get("custom"))
     if isinstance(data, dict): port, data = data.get("port", 8770), data.get("robots", [])
     else: port = 8770
     if a.port is None: a.port = int(port)
@@ -426,7 +461,8 @@ async def main():
     leader = [None]   # 기준 오리 번호. 모든 화면이 같이 쓴다.
     def save():   # 포트는 json에 적힌 값(시작 포트)을 그대로 둔다. 사용 중이라 바꿔 켠 포트는 적지 않는다.
         rows = ",\n".join("    " + json.dumps(dict(name=r.name, host=r.host), ensure_ascii=False) for r in robots.values())
-        path.write_text(f'{{\n  "port": {port},\n  "robots": [\n{rows}\n  ]\n}}\n', encoding="utf-8")
+        custom = ",\n".join("    " + json.dumps(c, ensure_ascii=False) for c in Robot.custom)
+        path.write_text(f'{{\n  "port": {port},\n  "robots": [\n{rows}\n  ],\n  "custom": [\n{custom}\n  ]\n}}\n', encoding="utf-8")
 
     def http(connection, request):
         # 다른 웹사이트가 몰래 로봇을 움직이지 못하게, 이 화면에서 온 연결만 받는다.
@@ -441,7 +477,7 @@ async def main():
         holding = set(); Robot.viewers += 1
         async def push():
             while True:
-                await socket.send(json.dumps(dict(robots=[r.public() for r in robots.values()], max_speed=MAX_SPEED, max_turn=MAX_TURN, leader=leader[0]))); await asyncio.sleep(.2)
+                await socket.send(json.dumps(dict(robots=[r.public() for r in robots.values()], max_speed=MAX_SPEED, max_turn=MAX_TURN, leader=leader[0], custom=Robot.custom))); await asyncio.sleep(.2)
         t = asyncio.create_task(push())
         try:
             async for text in socket:
@@ -484,6 +520,8 @@ async def main():
                         if L: L.last_cmd = time.monotonic(); L.start(kind, 0)
                     elif kind == "do" and (m["name"] in COMMANDS or m["name"] in STROLL):
                         for n, r in enumerate(chosen): r.last_cmd = time.monotonic(); r.start(m["name"], WAVE * n if m.get("wave") else 0)
+                    elif kind == "custom":
+                        Robot.custom = custom_slots(m["slots"]); save()
                     elif kind == "edit":
                         r = robots[m["id"]]; name, host = str(m["name"]).strip()[:20], str(m["host"]).strip()
                         if host and not ADDRESS.fullmatch(host): r.message = "주소 형식이 잘못됨"; continue

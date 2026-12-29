@@ -4,7 +4,7 @@
 
 사용: python fake_robots.py [--count 7]   로봇은 127.0.0.1:9101부터, 구경 화면은 http://localhost:8771
 """
-import argparse, asyncio, json, logging, math, random, time
+import argparse, asyncio, hashlib, json, logging, math, random, time
 from http import HTTPStatus
 from pathlib import Path
 from websockets.asyncio.server import serve
@@ -19,7 +19,9 @@ FIELDS = {"type", "seq", *AXES, "head_stick", "left_trigger", "right_trigger", "
           "mouth_held", "wing_flap", "wing_flap_duration_ms", "buttons", "active"}
 MODES = {"drive_mode": "drive", "head_mode": "head", "head_drive_mode": "head_drive", "body_pose_mode": "body_pose"}
 SKILLS = {"sit_toggle": 1.5, "kick_left": 1.8, "kick_right": 1.8, "ground_pick": 4.5}
-KNOWN = {*MODES, *SKILLS, "init", "prepare_drive", "manual_prepare_drive", "rest", "relax", "stop", "home",
+# 이 이름으로 올린 사용자 모델만 있다고 본다. 번호 계산은 Studio와 같다. 실행 시간 3초는 로봇 코드(custom_skill)의 고정값.
+CUSTOM = {"custom_" + hashlib.sha256(n.encode()).hexdigest()[:32] for n in ("bow.onnx", "춤.onnx")}
+KNOWN = {*MODES, *SKILLS, "custom_model", "init", "prepare_drive", "manual_prepare_drive", "rest", "relax", "stop", "home",
          "enable_policy", "disable_policy", "center_head"}
 
 
@@ -97,6 +99,13 @@ class Robot:
             self.resting = True; self.skill, self.skill_end = None, time.monotonic() + 2
         elif name == "relax":
             self.enabled, self.sitting = False, True
+        elif name == "custom_model":
+            model = m.get("model_id")
+            if model not in CUSTOM: return answer(f'no skill named "{model}"; this robot has kick_left')
+            if not self.enabled or self.fallen or self.resting: return answer("the policy is not driving")
+            if self.sitting: return answer("stand up before starting this skill")
+            if self.skill: return answer("a skill is already running")
+            self.note(model); self.skill, self.skill_end = model, time.monotonic() + 3.
         elif name in SKILLS:
             if not self.enabled or self.fallen or self.resting: return answer("the policy is not driving")
             if self.skill: return answer("a skill is already running")
@@ -199,4 +208,4 @@ async def main():
         for r in robots: r.tick(now - last)
         last = now
 
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

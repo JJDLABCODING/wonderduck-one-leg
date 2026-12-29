@@ -89,6 +89,18 @@ async def main():
         await say(t="do", name="stand", ids=ALL); await asyncio.sleep(2.3); check("모두 일어서기", not any(R(n)["sitting"] for n in ALL))
         await say(t="do", name="rest", ids=ALL); await asyncio.sleep(2.8); check("모두 쉬기: 힘 풀림", not any(R(n)["enabled"] for n in ALL))
         await say(t="do", name="stand", ids=ALL); await asyncio.sleep(1.); check("쉬다가 일어서기", all(C(n)["can_move"] for n in ALL))
+        # 커스텀 동작: 가짜 로봇에는 bow.onnx, 춤.onnx만 있다
+        await say(t="do", name="custom_1", ids=[1]); await asyncio.sleep(.5); check("커스텀: 빈 단추는 아무것도 안 함", "비어 있음" in C(1)["message"] and not R(1)["skill"], C(1)["message"])
+        await say(t="custom", slots=[dict(name="인사 절", file="bow.onnx"), dict(name="", file="춤.onnx"), dict(name="없는 것", file="none.onnx")]); await asyncio.sleep(.4)
+        saved = json.loads(tmp.read_text(encoding="utf-8")); check("커스텀: 5칸이 화면과 파일에 저장", len(ui["custom"]) == 5 and saved["custom"] == ui["custom"] and saved["custom"][0] == dict(name="인사 절", file="bow.onnx") and len(saved["robots"]) == 7)
+        await say(t="custom", slots=[dict(name="x", file="../a.onnx")]); await asyncio.sleep(.3); await say(t="custom", slots=[dict(name="x", file="a.txt")]); await asyncio.sleep(.3)
+        check("커스텀: 잘못된 파일 이름은 저장 안 함", ui["custom"][0]["file"] == "bow.onnx")
+        await say(t="do", name="custom_1", ids=[1, 3]); await asyncio.sleep(1.); on = [bool(R(n)["skill"]) for n in ALL]; one = R(1)["skill"]; await hold([1], [1, 0, 0], .5); mid = moving(1); await let_go(); await asyncio.sleep(2.6)
+        check("커스텀 1: 선택한 1, 3번만 실행, 도중 걷기 무시, 끝까지 기다림", on == [n in (1, 3) for n in ALL] and not mid and not R(1)["skill"] and C(1)["message"] == "인사 절 끝남", (on, C(1)["message"]))
+        await say(t="do", name="custom_2", ids=[2]); await asyncio.sleep(1.); two = R(2)["skill"]; await asyncio.sleep(3.); check("커스텀 2: 한글 파일 이름, 1번과 다른 모델", bool(two) and two != one, C(2)["message"])
+        await say(t="do", name="custom_3", ids=[2]); await asyncio.sleep(.8); check("커스텀 3: 로봇에 없는 모델이면 이유 표시", "이 모델이 없음" in C(2)["message"] and C(2)["can_move"], C(2)["message"])
+        await say(t="do", name="sit", ids=[2]); await asyncio.sleep(2.2); await say(t="do", name="custom_1", ids=[2]); await asyncio.sleep(.6); check("커스텀: 앉은 로봇은 실행 안 함", not R(2)["skill"] and "서 있는" in C(2)["message"], C(2)["message"])
+        await say(t="do", name="stand", ids=[2]); await asyncio.sleep(2.2)
         # 고장: 5번 끊김, 6번 넘어짐, 7번 게임패드. 나머지는 계속
         await set_(number=5, online=False); await set_(number=6, fallen=True); await set_(number=7, gamepad=True); await asyncio.sleep(.6)
         await hold(ALL, [1, 0, 0], .8); m = [moving(n) for n in ALL]; await let_go(); check("고장난 로봇만 빠지고 나머지는 걷기", m == [True] * 4 + [False] * 3, m)
