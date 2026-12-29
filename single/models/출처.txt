@@ -1,0 +1,4 @@
+이 폴더의 .onnx는 다른 사람이 학습시킨 모델이며 Apache License 2.0입니다(LICENSE).
+- forward_roll.onnx: https://huggingface.co/vplanes/wonderduck-policies (파일 이름만 바꿈)
+- breakdance.onnx: https://github.com/dabeet-sharma/WonderDuck-Playground (파일 이름만 바꿈)
+- moonwalk_3s.onnx: 같은 WonderDuck-Playground의 문워크를 고친 것. 입력에 걷기 명령(뒤로 0.13)을 더하는 계산을 넣었습니다.

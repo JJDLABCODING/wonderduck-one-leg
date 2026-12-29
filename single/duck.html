@@ -1,0 +1,144 @@
+<!doctype html><html lang="ko" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>오리 조종기</title>
+<style>
+:root{color-scheme:dark;--bg:#21232e;--panel:#27282b;--raised:#34363c;--inset:#1d1f25;--line:#5a5d64;--divider:#494c53;--guide:#888c94;--muted:#c3c5c8;--text:#fff;--accent:#f79a2a;--on:#27282b;--ok:#79b899;--bad:#ea9690;--warn:#f3bd62}
+html[data-theme=light]{color-scheme:light;--bg:#f5f5f5;--panel:#fff;--raised:#f3f4f5;--inset:#e9ebee;--line:#c6cbd1;--divider:#e0e2e5;--guide:#777;--muted:#5e646e;--text:#27282b;--accent:#f98e27;--ok:#1c7040;--bad:#b3261e;--warn:#8a5200}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Montserrat,"Malgun Gothic","Noto Sans KR",sans-serif}
+h1,h2,p{margin:0}h1{font-size:20px;font-weight:600}h2{font-size:16px;font-weight:600}
+button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:1920px;min-height:100dvh;margin:auto;padding:16px 24px 4px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px}
+.topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.brand{display:flex;align-items:center;gap:12px}.mark{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--divider);border-radius:6px;background:var(--inset);color:var(--accent)}
+.mark svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.brand small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+.seg{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--inset)}
+.seg button{border:0;border-radius:4px;padding:8px 14px;background:none;color:var(--muted);white-space:nowrap}.seg button:hover:not(:disabled){color:var(--text)}.seg button[aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:600}
+.info{display:flex;justify-content:flex-end;align-items:center;gap:14px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#de766d;margin-right:7px}.dot.on{background:#79b899}
+.work{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(380px,1fr);gap:16px;min-height:0}
+.panel{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:16px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}
+.frame{position:relative;flex:1;min-height:300px;container-type:size;background:#0b1017;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+video{position:absolute;top:50%;left:50%;width:100%;height:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(var(--turn,0deg))}video.side{width:100cqh;height:100cqw}
+.cover{position:absolute;inset:0;display:grid;place-content:center;gap:12px;justify-items:center;text-align:center;padding:24px;color:#c3c5c8}
+.fps{position:absolute;top:12px;left:12px;border:1px solid #35404c;border-radius:4px;padding:5px 9px;background:#0b1017de;color:#c3c5c8;font-size:12px;font-variant-numeric:tabular-nums}
+.say{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;pointer-events:none}.say span{display:inline-block;padding:7px 14px;border-radius:6px;background:#0b1017de;color:#fff}.say .bad{color:#ffb7b0}
+.act{min-height:40px;border:1px solid var(--line);border-radius:6px;background:var(--raised);padding:9px 12px;font-weight:500}.act:hover:not(:disabled){border-color:var(--accent)}
+.act.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.act.stop{background:#a12a33;border-color:#a12a33;color:#fff;font-weight:700}.act.stop:hover{background:#862129}.act.relax{background:none;border-color:#aa5960;color:var(--bad);position:relative;overflow:hidden}
+.act.relax::before{content:"";position:absolute;inset:0;background:#a12a3388;transform:scaleX(0);transform-origin:left}.act.relax.hold::before{transform:none;transition:transform .5s linear}.act.relax span{position:relative}
+.sticks{display:grid;grid-template-columns:1fr 1fr;gap:18px}.stick{display:grid;justify-items:center;gap:8px;text-align:center}.stick small{color:var(--muted);font-size:12px}
+.pad{position:relative;width:min(100%,190px);aspect-ratio:1;border:1px solid var(--guide);border-radius:50%;background:var(--inset);touch-action:none;cursor:grab}
+.pad::before,.pad::after{content:"";position:absolute;background:var(--divider)}.pad::before{left:50%;top:10%;bottom:10%;width:1px}.pad::after{top:50%;left:10%;right:10%;height:1px}.pad.flat::before{display:none}
+.knob{position:absolute;top:50%;left:50%;z-index:1;width:27%;aspect-ratio:1;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%);pointer-events:none}.off .knob{background:var(--guide)}
+.speed{display:grid;grid-template-columns:auto 1fr 70px;align-items:center;gap:10px}input[type=range]{accent-color:var(--accent);width:100%}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}hr{width:100%;border:0;border-top:1px solid var(--divider);margin:0}
+.drop{position:relative}.drop>button{width:100%;display:flex;justify-content:space-between;align-items:center}.list{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--raised);box-shadow:0 8px 24px #0006;padding:4px}
+.list button{display:block;width:100%;text-align:left;border:0;border-radius:4px;background:none;padding:9px 10px}.list button:hover,.list button:focus-visible{background:var(--accent);color:var(--on)}.list small{display:block;opacity:.8}.list p{padding:9px 10px}
+.dim{color:var(--muted);font-size:13px}.bad{color:var(--bad)}.warn{color:var(--warn)}.ok{color:var(--ok)}
+.safety{position:sticky;bottom:0;z-index:4;display:grid;grid-template-columns:2fr repeat(4,1fr);gap:10px;border-top:1px solid var(--line);background:var(--bg);padding:14px 0 12px}.safety .act{min-height:52px;font-size:15px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid var(--divider);border-radius:6px;background:var(--inset)}.row small{display:block;color:var(--muted);word-break:break-all}.rows{display:grid;gap:8px}
+.note{padding:9px 12px;border-radius:6px;background:var(--inset)}label.field{display:grid;gap:6px}input[type=text]{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--inset)}
+dialog{max-width:420px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);padding:20px}dialog::backdrop{background:#0008}dialog form{display:grid;gap:14px}dialog .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:980px){.app{padding:12px}.topbar{grid-template-columns:1fr auto}.topbar .info{grid-column:1/-1;grid-row:2;justify-content:flex-start;flex-wrap:wrap}.work{grid-template-columns:minmax(0,1fr)}.frame{flex:none;height:min(56vw,420px);min-height:200px}.safety{grid-template-columns:repeat(2,1fr)}.safety .stop{grid-column:1/-1}}
+@media(max-width:480px){.acts{grid-template-columns:repeat(2,1fr)}.seg button{padding:8px 9px}h1{font-size:17px}}
+</style>
+<div class="app">
+<header class="topbar"><div class="brand"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 9.5c0-3 1.6-5 4-5s3.6 1.7 3.6 3.6L23 9.5l-2.8 1.3c-.5 1.3-1.2 1.8-1.2 3.4 0 3.5-3 5.8-7.5 5.8C6 20 2.500 17 2 11.500c2.500 2.500 6.500 2.500 9 1 1.200-.7 2-1.500 2-3Z"/><path d="M17 8h.01"/></svg></span><div><h1>오리 조종기</h1><small>WonderDuck 1대용</small></div></div>
+<nav class="seg" aria-label="화면"><button data-page="control" aria-pressed="true">조종</button><button data-page="models" aria-pressed="false">모델 관리</button><button data-page="setup" aria-pressed="false">설정</button></nav>
+<div class="info"><span id="link" role="status"></span><span id="temp"></span><span id="battery"></span><button class="act" id="theme" aria-label="밝은 화면과 어두운 화면 바꾸기">밝게</button></div></header>
+<div class="work">
+<section class="panel" aria-label="카메라"><div class="head"><h2>카메라</h2><button class="act" id="camtoggle">카메라 끄기</button></div>
+<div class="frame"><video id="video" muted playsinline autoplay></video><div class="cover" id="cover"><span id="camtext"></span></div><div class="fps" id="fps" hidden></div><div class="say" role="status"><span id="message" hidden></span></div></div></section>
+<section class="panel" id="p-control" aria-label="조종">
+<div class="head"><h2 id="state">연결 중</h2><div class="seg"><button id="drive" aria-pressed="true">걷기</button><button id="look" aria-pressed="false">고개</button></div></div>
+<div class="sticks" id="sticks"><div class="stick"><div class="pad" id="left"><div class="knob"></div></div><b id="lname"></b><small id="lkeys"></small></div><div class="stick"><div class="pad flat" id="right"><div class="knob"></div></div><b id="rname"></b><small id="rkeys"></small></div></div>
+<label class="speed" id="speedrow"><span>속도</span><input id="speed" type="range" min="25" max="100" step="5" value="50"><output id="speedtext"></output></label>
+<hr><h2>기본 동작</h2><div class="acts"><button class="act" data-do="quack">꽥</button><button class="act" data-do="nod">끄덕 꽥꽥꽥</button><button class="act" data-do="kick_left">왼발 차기</button><button class="act" data-do="kick_right">오른발 차기</button><button class="act" data-do="ground_pick">물건 집기</button></div>
+<hr><h2>추가한 동작</h2><div class="drop" id="drop"><button class="act" id="open" aria-haspopup="listbox" aria-expanded="false"><span id="opentext"></span><span aria-hidden="true">▾</span></button><div class="list" id="list" role="listbox" aria-label="추가한 동작" hidden></div></div>
+<p class="dim">고르면 바로 움직입니다. 동작 중에는 넘어짐 보호가 꺼지고, 정지를 눌러도 도중에 안 끊길 수 있습니다.</p></section>
+<section class="panel" id="p-models" aria-label="모델 관리" hidden><div class="head"><h2>로봇에 들어 있는 추가 모델</h2><button class="act" id="refresh">새로 고침</button></div><div class="rows" id="models"></div>
+<p class="note" id="modelnote" role="status"></p><hr><h2>바로 넣을 수 있는 모델</h2><div class="rows" id="ready"></div>
+<hr><h2>내 모델 파일 넣기</h2><input type="file" id="file" accept=".onnx" hidden><button class="act primary" id="pick">.onnx 파일 고르기</button>
+<p class="dim">로봇을 "쉬기"로 앉혀 힘을 푼 뒤에만 넣고 뺄 수 있습니다. 넣은 모델은 로봇을 껐다 켜도 남습니다. 여기서 넣은 모델은 항상 3초 동안, 걷기 명령 없이 실행되므로 3초 안에 스스로 선 자세로 끝나는 모델이어야 합니다.</p></section>
+<section class="panel" id="p-setup" aria-label="설정" hidden><h2>로봇 주소</h2><form id="hostform" class="rows"><label class="field">같은 와이파이에 있는 로봇의 주소 (예: 192.168.0.21)<input type="text" id="host" autocomplete="off" spellcheck="false"></label><button class="act primary">저장하고 연결</button></form>
+<hr><h2>자판</h2><p class="dim">W 앞으로, S 뒤로, A 왼쪽 걸음, D 오른쪽 걸음, Q 왼쪽 돌기, E 오른쪽 돌기, 스페이스 정지</p>
+<p class="dim">여러 대용 프로그램이나 게임패드, WonderDuck Studio의 조종 화면과 동시에 쓰면 먼저 잡은 쪽만 조종됩니다.</p></section></div>
+<div class="safety"><button class="act stop" id="stop">정지 (스페이스)</button><button class="act" data-do="stand">일어서기</button><button class="act" data-do="sit">앉기</button><button class="act" data-do="rest" title="앉은 뒤 관절 힘을 풉니다">쉬기</button><button class="act relax" id="relax" title="0.5초 누르면 바로 힘이 풀립니다. 서 있으면 주저앉습니다"><span>긴급 힘 풀기 (길게)</span></button></div></div>
+<dialog id="ask"><form method="dialog"><h2 id="asktitle"></h2><p id="asktext"></p><div class="two"><button class="act" value="no" autofocus>취소</button><button class="act primary" value="yes" id="askyes"></button></div></form></dialog>
+<script>
+const $=q=>document.querySelector(q),all=q=>document.querySelectorAll(q),KEY={KeyW:[0,1,0],KeyS:[0,-1,0],KeyA:[-1,0,0],KeyD:[1,0,0],KeyQ:[0,0,-1],KeyE:[0,0,1]};
+let ws,seen=0,duck={},max=.2,sent=false,page='control',ready=[],shown='',modelsShown='';const held=new Map,stick={left:[0,0],right:[0,0]};
+const send=m=>{if(ws?.readyState===1){ws.send(JSON.stringify(m));return true}};
+const put=(e,t)=>{if(e.textContent!==t)e.textContent=t},make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+function open(){ws=new WebSocket(`ws://${location.host}/ws`);ws.onmessage=e=>{const m=JSON.parse(e.data);seen=performance.now();duck=m.duck;max=m.max_speed;ready=m.ready;draw(m)};ws.onclose=()=>{release();setTimeout(open,1000)}}
+const joint={right_knee:'오른쪽 무릎',left_knee:'왼쪽 무릎'};
+function stateOf(r){return !r.connected?[r.error||'연결 중','bad']:r.fallen?['넘어짐','bad']:r.owner==='gamepad'?['게임패드가 조종 중','warn']:r.busy?['다른 화면이 조종 중','warn']:r.rest_phase==='resting'?['쉬러 가는 중','']:r.motion_enabled===false?['쉬는 중 (힘 풀림)','']:r.active_skill||r.working?['동작 중','ok']:r.sitting?['앉아 있음','']:r.can_move?[(r.current_velocity||[]).some(v=>Math.abs(v)>.01)?'걷는 중':'서 있음','ok']:['준비 안 됨','warn']}
+function draw(m){
+ const r=duck,[s,k]=stateOf(r),stand=r.can_move&&!r.working,b=r.battery_volts,t=r.motor_temp_c;put($('#state'),s);$('#state').className=k;
+ $('#link').innerHTML=`<i class="dot${r.connected?' on':''}"></i>`;$('#link').append(r.connected?`연결됨 ${r.latency??''}ms`:r.host?'연결 안 됨':'주소 없음');
+ put($('#battery'),b==null?'':`배터리 ${b.toFixed(1)}V ${Math.round(r.battery_percent??0)}%`);$('#battery').className=b<7.2?'bad':'';
+ put($('#temp'),t==null?'':`${joint[r.motor_name]||r.motor_name||'서보'} ${Math.round(t)}°C`);$('#temp').className=t>=m.hot?'bad':t>=55?'warn':'';
+ const note=$('#message'),text=t>=m.hot&&r.motion_enabled?`${Math.round(t)}°C로 뜨겁습니다. 쉬기를 누르세요`:r.message==='완료'?'':r.message;put(note,text||'');note.hidden=!text;note.className=/안 됨|뜨겁/.test(text)?'bad':'';
+ $('#drive').setAttribute('aria-pressed',!r.head_on);$('#look').setAttribute('aria-pressed',!!r.head_on);$('#look').disabled=!stand;
+ $('#left').classList.toggle('off',!stand);$('#right').classList.toggle('off',!stand);
+ put($('#lname'),r.head_on?'고개 위아래':'걷기');put($('#rname'),r.head_on?'고개 좌우':'돌기');put($('#lkeys'),r.head_on?'W S':'W A S D');put($('#rkeys'),'Q E');$('#speedrow').hidden=!!r.head_on;speedText();
+ for(const e of all('.acts [data-do]'))e.disabled=e.dataset.do==='quack'?!r.connected||r.working:!stand;
+ $('[data-do=stand]').disabled=!r.connected||r.can_move||r.working;$('[data-do=sit]').disabled=!stand;$('[data-do=rest]').disabled=!r.connected||r.motion_enabled===false;$('#relax').disabled=!r.connected;
+ const n=(r.tricks||[]).length;$('#open').disabled=!stand||!n;put($('#opentext'),!r.connected?'로봇에 연결되면 나옵니다':!n?'추가한 동작 없음 (모델 관리에서 넣기)':r.working?'동작 중':`동작 고르기 (${n}개)`);if($('#open').disabled)closeList();
+ const key=JSON.stringify([r.models,r.connected,r.working_on,r.motion_enabled]);if(key!==modelsShown){modelsShown=key;models()}
+ const mn=r.working_on?r.working_on+' 하는 중. 로봇을 끄지 마세요':r.models_note;put($('#modelnote'),mn||'');$('#modelnote').hidden=!mn;$('#modelnote').classList.toggle('bad',/안 됨|거절|먼저|실패|않/.test(mn||''));
+ if(document.activeElement!==$('#host')&&shown!==r.host){shown=r.host;$('#host').value=r.host||''}
+ if(!r.host&&!draw.once){draw.once=1;go('setup')}camera()}
+function models(){const off=!duck.connected||!!duck.working_on||duck.motion_enabled!==false,box=$('#models');box.textContent='';
+ for(const m of duck.models||[]){const row=make('div','row'),d=make('div','',m.name);d.append(make('small','',m.file));const x=make('button','act','빼기');x.disabled=off;x.onclick=()=>ask(`${m.name} 빼기`,'로봇에서 이 모델을 지웁니다.','빼기').then(y=>y&&send({t:'remove',id:m.id}));row.append(d,x);box.append(row)}
+ if(!box.children.length)box.append(make('p','dim',duck.connected?'아직 없습니다':'로봇에 연결되면 나옵니다'));
+ const rb=$('#ready');rb.textContent='';for(const m of ready){const row=make('div','row'),d=make('div','',m.name);d.append(make('small','',m.note));const has=(duck.models||[]).some(x=>x.file===m.key+'.onnx'),x=make('button','act',has?'넣었음':'넣기');x.disabled=off||has;x.onclick=()=>send({t:'ready',name:m.key});row.append(d,x);rb.append(row)}
+ $('#pick').disabled=off;$('#refresh').disabled=!duck.connected||!!duck.working_on}
+function go(p){page=p;release();for(const b of all('[data-page]'))b.setAttribute('aria-pressed',b.dataset.page===p);for(const n of['control','models','setup'])$('#p-'+n).hidden=n!==p}
+all('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));
+function ask(title,text,yes){release();const d=$('#ask');$('#asktitle').textContent=title;$('#asktext').textContent=text;$('#askyes').textContent=yes;d.returnValue='no';d.showModal();return new Promise(ok=>d.addEventListener('close',()=>ok(d.returnValue==='yes'),{once:true}))}
+// 추가 동작 드롭박스: 고르면 바로 실행. 위험한 동작만 한 번 더 묻는다.
+function closeList(){$('#list').hidden=true;$('#open').setAttribute('aria-expanded','false')}
+$('#open').onclick=()=>{if(!$('#list').hidden)return closeList();const l=$('#list');l.textContent='';for(const t of duck.tricks){const b=make('button','',t.name);b.setAttribute('role','option');if(t.note)b.append(make('small','',t.note));b.onclick=async()=>{closeList();release();if(!t.risky||await ask(t.name,t.note+' 실제 로봇에서 성공한 기록이 없는 동작입니다. 실행할까요?','실행'))send({t:'trick',id:t.id})};l.append(b)}l.hidden=false;$('#open').setAttribute('aria-expanded','true');l.firstChild?.focus()};
+$('#list').onkeydown=e=>{const o=[...$('#list').children],i=o.indexOf(document.activeElement);if(e.key==='Escape'){closeList();$('#open').focus()}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();o[(i+(e.key==='ArrowDown'?1:-1)+o.length)%o.length]?.focus()}};
+addEventListener('pointerdown',e=>{if(!$('#drop').contains(e.target))closeList()});
+// 스틱과 자판: [옆, 앞, 돌기], 오른쪽과 앞이 +
+function value(){let v=[stick.left[0],stick.left[1],stick.right[0]];for(const h of held.values())v=v.map((x,i)=>Math.max(-1,Math.min(1,x+h[i])));return v}
+function push(){const v=value(),on=v.some(x=>x);if(on||sent)send({t:'move',v,speed:$('#speed').value/100});sent=on;for(const[id,x,y]of[['left',v[0],v[1]],['right',v[2],0]]){const n=Math.max(1,Math.hypot(x,y));$('#'+id+' .knob').style.translate=`${x/n*130}% ${-y/n*130}%`}}
+function release(){held.clear();stick.left=[0,0];stick.right=[0,0];push()}
+setInterval(()=>{if(sent)push();if(performance.now()-seen>1000){put($('#state'),'조종 프로그램과 연결 끊김');$('#state').className='bad'}},80);
+for(const id of['left','right']){const p=$('#'+id);let on=null;const move=e=>{const r=p.getBoundingClientRect(),R=r.width*.36;let x=(e.clientX-r.left-r.width/2)/R,y=id==='right'?0:-(e.clientY-r.top-r.height/2)/R;const n=Math.hypot(x,y);if(n>1){x/=n;y/=n}if(duck.head_on&&id==='left')x=0;const dead=v=>Math.abs(v)<.15?0:v;stick[id]=[dead(x),dead(y)];push()};
+ p.onpointerdown=e=>{if(!duck.can_move||duck.working)return;on=e.pointerId;p.setPointerCapture(on);move(e)};p.onpointermove=e=>{if(e.pointerId===on)move(e)};p.onpointerup=p.onpointercancel=p.onlostpointercapture=()=>{on=null;stick[id]=[0,0];push()};p.oncontextmenu=e=>e.preventDefault()}
+const speedText=()=>put($('#speedtext'),(max*$('#speed').value/100).toFixed(2)+' m/s');$('#speed').oninput=speedText;
+const stop=()=>{release();send({t:'stop'})};$('#stop').onclick=stop;
+addEventListener('keydown',e=>{if(e.target.matches('input[type=text]'))return;if(e.code==='Space'){e.preventDefault();if($('#ask').open)$('#ask').close('no');stop();return}if($('#ask').open||page!=='control')return;if(KEY[e.code]&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){held.set(e.code,KEY[e.code]);push()}},true);
+addEventListener('keyup',e=>{if(e.code==='Space'&&!e.target.matches('input[type=text]'))e.preventDefault();if(held.delete(e.code))push()},true);addEventListener('blur',release);document.addEventListener('visibilitychange',()=>document.hidden&&release());
+all('[data-do]').forEach(b=>b.onclick=()=>{release();send({t:'do',name:b.dataset.do});b.blur()});$('#drive').onclick=()=>{release();send({t:'head',on:false})};$('#look').onclick=()=>{release();send({t:'head',on:true})};
+{const b=$('#relax');let t;const end=()=>{clearTimeout(t);b.classList.remove('hold')};b.onpointerdown=()=>{b.classList.add('hold');t=setTimeout(()=>{end();release();send({t:'relax'})},500)};b.onpointerup=b.onpointerleave=b.onpointercancel=end}
+$('#refresh').onclick=()=>send({t:'refresh'});$('#pick').onclick=()=>$('#file').click();
+$('#file').onchange=async()=>{const f=$('#file').files[0];$('#file').value='';if(!f)return;if(!await ask(`${f.name} 넣기`,'직접 학습시켰거나 믿을 수 있는 곳에서 받은 모델만 넣으세요. 같은 이름의 모델이 있으면 바뀝니다.','넣기'))return;const d=await f.arrayBuffer();if(send({t:'file',name:f.name}))ws.send(d)};
+$('#hostform').onsubmit=e=>{e.preventDefault();send({t:'host',host:$('#host').value});$('#host').blur()};
+{const set=t=>{document.documentElement.dataset.theme=t;$('#theme').textContent=t==='dark'?'밝게':'어둡게';try{localStorage.theme=t}catch{}};set((()=>{try{return localStorage.theme}catch{}})()==='light'?'light':'dark');$('#theme').onclick=()=>set(document.documentElement.dataset.theme==='dark'?'light':'dark')}
+// 카메라: 로봇의 WebRTC 영상. 신호는 조종 프로그램이 중계하고 영상은 로봇에서 바로 온다.
+const video=$('#video');let cam=null,camOn=true,wait=1000,retry=0;
+const camSay=t=>{$('#cover').hidden=!t;put($('#camtext'),t)};
+function camera(){if(!duck.connected||!camOn){if(cam)camEnd(cam);camSay(camOn?'로봇에 연결되면 카메라가 나옵니다':'카메라를 껐습니다');return}if(!cam&&performance.now()>retry)camStart()}
+function camEnd(c,why){if(cam!==c)return;cam=null;if(c.id&&c.ws.readyState===1)c.ws.send(JSON.stringify({type:'endSession',sessionId:c.id}));clearTimeout(c.limit);clearTimeout(c.again);c.pc?.close();c.ws.close();video.srcObject=null;$('#fps').hidden=true;if(why){camSay(why);retry=performance.now()+wait;wait=Math.min(wait*2,10000)}}
+function camStart(){const c=cam={ws:new WebSocket(`ws://${location.host}/camera`),ice:[],line:Promise.resolve()},say=m=>{if(cam===c&&c.ws.readyState===1)c.ws.send(JSON.stringify(m))};camSay('카메라 연결 중');
+ c.limit=setTimeout(()=>camEnd(c,'카메라가 답하지 않습니다. 다시 연결합니다'),20000);c.ws.onclose=()=>camEnd(c,'카메라에 연결하지 못했습니다. 다시 연결합니다');
+ c.ws.onmessage=e=>c.line=c.line.then(()=>cam===c&&hear(JSON.parse(e.data))).catch(x=>{console.error(x);camEnd(c,'카메라 연결에 실패했습니다. 다시 연결합니다')});
+ async function hear(m){
+  if(m.type==='welcome')say({type:'list'});
+  else if(m.type==='list'&&!c.asked){const p=(m.producers||[])[0];if(!p){camSay('로봇의 카메라가 켜지기를 기다리는 중');c.again=setTimeout(()=>say({type:'list'}),2000)}else{c.asked=1;say({type:'startSession',peerId:p.id})}}
+  else if(m.type==='sessionStarted'){c.id=m.sessionId;const pc=c.pc=new RTCPeerConnection({iceServers:[]});
+   pc.ontrack=e=>{if(e.track.kind!=='video')return;video.srcObject=e.streams[0]||new MediaStream([e.track]);video.play().catch(()=>{})};
+   pc.onicecandidate=e=>{if(e.candidate)say({type:'peer',sessionId:c.id,ice:{candidate:e.candidate.candidate,sdpMLineIndex:e.candidate.sdpMLineIndex}})};
+   pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')camEnd(c,'카메라 연결이 끊겼습니다. 다시 연결합니다')};
+   pc.ondatachannel=e=>{const d=e.channel;if(d.label!=='control')return;const ask=()=>d.send(JSON.stringify({jsonrpc:'2.0',id:1,method:'media.video',params:{}}));d.readyState==='open'?ask():d.onopen=ask;d.onmessage=x=>{try{const j=JSON.parse(x.data),v=j.method==='media.video'?j.params:j.id===1?j.result:null;if(v&&[0,90,180,270].includes(v.rotate)){video.style.setProperty('--turn',v.rotate+'deg');video.classList.toggle('side',v.rotate%180!==0)}}catch{}}}}
+  else if(m.type==='peer'&&m.sessionId===c.id){if(m.sdp){await c.pc.setRemoteDescription(m.sdp);for(const i of c.ice.splice(0))await c.pc.addIceCandidate(i);await c.pc.setLocalDescription(await c.pc.createAnswer());say({type:'peer',sessionId:c.id,sdp:{type:'answer',sdp:c.pc.localDescription.sdp}})}else if(m.ice){const i={candidate:m.ice.candidate,sdpMLineIndex:m.ice.sdpMLineIndex};c.pc.remoteDescription?await c.pc.addIceCandidate(i):c.ice.push(i)}}
+  else if(m.type==='endSession'||m.type==='sessionRejected')camEnd(c,'카메라가 끊겼습니다. 다시 연결합니다')}}
+video.onplaying=()=>{if(cam){clearTimeout(cam.limit);wait=1000;camSay('')}};$('#camtoggle').onclick=()=>{camOn=!camOn;$('#camtoggle').textContent=camOn?'카메라 끄기':'카메라 켜기';retry=0;camera()};
+let frames=0,still=0;const count=()=>{frames++;video.requestVideoFrameCallback?.(count)};video.requestVideoFrameCallback?.(count);
+setInterval(()=>{const on=!!cam&&$('#cover').hidden;$('#fps').hidden=!on;put($('#fps'),`${frames} FPS`);still=on&&!frames&&!document.hidden?still+1:0;frames=0;if(still>=6){still=0;camEnd(cam,'영상이 멈췄습니다. 다시 연결합니다')}},1000);
+open();
+</script></html>

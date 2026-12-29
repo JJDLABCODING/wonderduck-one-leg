@@ -1,0 +1,4 @@
+이 폴더의 .onnx는 다른 사람이 학습시킨 모델이며 Apache License 2.0입니다(LICENSE).
+- forward_roll.onnx: https://huggingface.co/vplanes/wonderduck-policies
+- 나머지: https://github.com/dabeet-sharma/WonderDuck-Playground
+파일 이름만 바꾸었습니다.
